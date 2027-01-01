@@ -245,6 +245,10 @@
         };
     }
 
+    // A forward picker can overlay the source. Only read the conversation
+    // header behind it, never a recipient from the picker as the source.
+    if (command === 'deliveryHeader') return isMessages ? header() : {error:'changed'};
+
     if (command === 'header' || command === 'open' || command === 'top') {
         if (!isMessages || dialog) return {error:'changed'};
         if (command === 'header') return header();

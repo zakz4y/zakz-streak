@@ -54,6 +54,7 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = colors) {
                 var desktop by remember { mutableStateOf(preferences.getBoolean("desktop", true)) }
                 var showFriends by rememberSaveable { mutableStateOf(false) }
+                var showMessage by rememberSaveable { mutableStateOf(false) }
                 val onOpen: (String) -> Unit = { url ->
                     startActivity(Intent(this@MainActivity, TikTokBrowser::class.java)
                         .putExtra("desktop", desktop)
@@ -61,7 +62,15 @@ class MainActivity : ComponentActivity() {
                 }
                 Surface(Modifier.fillMaxSize(), color = colors.background) {
                     Box(Modifier.safeDrawingPadding()) {
-                        if (showFriends) FriendsScreen(
+                        if (showMessage) DeliveryScreen(
+                            close = { showMessage = false },
+                            manage = { showMessage = false; showFriends = true },
+                            openMessages = {
+                                showMessage = false
+                                startActivity(Intent(this@MainActivity, TikTokBrowser::class.java)
+                                    .putExtra("desktop", true).putExtra("messages", true).putExtra("delivery", true))
+                            },
+                        ) else if (showFriends) FriendsScreen(
                             back = { showFriends = false },
                             scan = { onOpen(TikTokSite.MESSAGES) },
                         ) else HomeScreen(
@@ -72,6 +81,7 @@ class MainActivity : ComponentActivity() {
                             },
                             onOpen = onOpen,
                             onFriends = { showFriends = true },
+                            onMessage = { showMessage = true },
                         )
                     }
                 }
@@ -81,7 +91,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun HomeScreen(desktop: Boolean, onDesktopChange: (Boolean) -> Unit, onOpen: (String) -> Unit, onFriends: () -> Unit) {
+private fun HomeScreen(desktop: Boolean, onDesktopChange: (Boolean) -> Unit, onOpen: (String) -> Unit, onFriends: () -> Unit, onMessage: () -> Unit) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -133,7 +143,11 @@ private fun HomeScreen(desktop: Boolean, onDesktopChange: (Boolean) -> Unit, onO
         ) {
             Text("Masuk ke TikTok", color = colors.onSurface, fontSize = 16.sp)
         }
-        TextButton(onClick = onFriends, modifier = wide.padding(top = 8.dp)) {
+        Spacer(Modifier.height(12.dp))
+        OutlinedButton(onClick = onMessage, modifier = wide.heightIn(min = 52.dp), shape = rounded) {
+            Text("Pesan & forward", fontWeight = FontWeight.SemiBold)
+        }
+        TextButton(onClick = onFriends, modifier = wide.padding(top = 4.dp)) {
             Text("Kelola penerima", fontWeight = FontWeight.SemiBold)
         }
         Row(

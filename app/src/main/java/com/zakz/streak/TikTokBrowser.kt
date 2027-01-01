@@ -4,9 +4,11 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.Bundle
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.webkit.*
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -31,13 +33,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 class TikTokBrowser : ComponentActivity() {
-    private lateinit var root: LinearLayout
+    private lateinit var root: FrameLayout
     private lateinit var page: TikTokPage
     private val desktop by lazy { intent.getBooleanExtra("desktop", true) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root = FrameLayout(this)
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val pad = insets.getInsets(WindowInsetsCompat.Type.systemBars() or
                 WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
@@ -62,20 +64,45 @@ class TikTokBrowser : ComponentActivity() {
         if (::page.isInitialized) disposePage()
         val next = TikTokPage(url)
         page = next
-        root.addView(ComposeView(this).apply {
+        val browser = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(browser, MATCH_PARENT, MATCH_PARENT)
+        browser.addView(ComposeView(this).apply {
             setContent {
                 MaterialTheme(colorScheme = colors) {
                     Surface(color = colors.background) {
-                        Toolbar(next, desktop, ::open, ::finish)
+                        Toolbar(next, desktop, intent.getBooleanExtra("delivery", false), ::open, ::finish) {
+                            showDelivery(next, browser)
+                        }
                     }
                 }
             }
         }, MATCH_PARENT, WRAP_CONTENT)
         if (next.error == null) {
             val viewport = next.open(this, desktop)
-            root.addView(viewport, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            browser.addView(viewport, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             viewport.web.loadUrl(url)
         }
+    }
+
+    // Keep the WebView attached at its original size under the in-app panel.
+    private fun showDelivery(current: TikTokPage, browser: LinearLayout) {
+        val web = current.view ?: return
+        if (page !== current || root.childCount != 1) return
+        val generation = current.navigation
+        val panel = ComposeView(this)
+        browser.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        panel.setContent {
+            MaterialTheme(colorScheme = colors) {
+                DeliveryScreen(web = web, current = {
+                    page === current && current.navigation == generation && current.error == null &&
+                        !ProbeService.report.active
+                }, close = {
+                    root.removeView(panel)
+                    browser.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                })
+            }
+        }
+        root.addView(panel, MATCH_PARENT, MATCH_PARENT)
     }
 
     private fun disposePage() {
@@ -108,8 +135,10 @@ class TikTokBrowser : ComponentActivity() {
 private fun Toolbar(
     page: TikTokPage,
     desktop: Boolean,
+    delivery: Boolean,
     open: (String) -> Unit,
     onClose: () -> Unit,
+    onDelivery: () -> Unit,
 ) {
     val web = page.view.takeIf { page.error == null }
     var scanning by remember { mutableStateOf(false) }
@@ -154,6 +183,8 @@ private fun Toolbar(
                         onClick = { showRoutes = false; diagnosing = true },
                     )
                     if (page.viewport?.fitted == true && web != null) {
+                        DropdownMenuItem(text = { Text("Pesan & forward") }, enabled = !ProbeService.report.active,
+                            onClick = { showRoutes = false; onDelivery() })
                         DropdownMenuItem(text = { Text("Pas ke layar") }, onClick = {
                             showRoutes = false
                             page.viewport?.resetZoom()
@@ -174,6 +205,12 @@ private fun Toolbar(
                         })
                     }
                 }
+            }
+        }
+        if (delivery && web != null && page.viewport?.fitted == true) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Pesan & forward", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                TextButton(onClick = onDelivery, enabled = !ProbeService.report.active) { Text("Lanjut") }
             }
         }
         val error = page.error
