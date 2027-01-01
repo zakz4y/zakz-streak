@@ -229,8 +229,23 @@
         const viewport = window.visualViewport;
         const rect = el?.getBoundingClientRect();
         const pane = panes.find(node => shown(node) && !node.closest(blocked))?.getBoundingClientRect();
+        const conversations = all(document, chatRows).filter(n => shown(n) && !n.closest(chatbox));
+        let sidebar;
+        for (let n = conversations[0]?.parentElement; n && n !== document.body; n = n.parentElement) {
+            if (scrollable(n)) { sidebar = n; break; }
+        }
+        // Inspect controls by presence and state only. Never read the draft.
+        const areas = all(document, '[data-e2e="dm-new-chat_bottom"],[data-e2e="message-input-area"]').filter(shown);
+        const area = areas.find(n => areas.every(parent => parent.contains(n)) && n.closest(chatbox));
+        const fields = area ? all(area, 'textarea,[contenteditable="true"]').filter(shown) : [];
+        const buttons = area ? all(area, '[data-e2e="message-send-button"],[data-e2e="dm-new-chat-send"],button[aria-label="send" i],button[aria-label="kirim" i],button[aria-label="send message" i],button[aria-label="kirim pesan" i]').filter(shown) : [];
+        const enabled = n => !n.readOnly && !n.closest(':disabled,[aria-disabled="true"],[aria-busy="true"]');
         return {
             ...located.stats, fallback:located.fallback,
+            layoutHeight:innerHeight, outerLocked:document.documentElement.hasAttribute('data-zakz-lock'),
+            sidebarRows:conversations.length, sidebarScroll:!!sidebar,
+            fields:fields.length, editable:fields.length === 1 && enabled(fields[0]),
+            sendButtons:buttons.length, sendEnabled:buttons.length === 1 && enabled(buttons[0]),
             messages:true, rows:all(document, dmRow).filter(shown).length,
             panes:panes.length, boxes:panes.filter(el => el.getClientRects().length > 0).length,
             candidates:candidates.length, headers:roots.length,

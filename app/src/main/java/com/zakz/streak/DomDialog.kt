@@ -45,7 +45,7 @@ internal fun DomDialog(web: WebView, current: () -> Boolean, close: () -> Unit) 
                     error != null -> Text(error.orEmpty())
                     result == null -> {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
-                        Text("Memeriksa bagian atas chat yang terbuka. Pemeriksaan ini tidak menggulir halaman atau berpindah chat.")
+                        Text("Memeriksa header, sidebar, editor dan tombol kirim. Pemeriksaan ini tidak mengubah draf atau mengirim pesan.")
                     }
                     else -> {
                         Text(result.summary, color = colors.primary, fontWeight = FontWeight.SemiBold,

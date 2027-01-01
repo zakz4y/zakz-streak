@@ -1,12 +1,31 @@
-# Zakz Streak · 0.6.0
+# Zakz Streak · 0.6.1
 
-[Unduh APK Android 0.6.0](https://github.com/zakz4y/zakz-streak/releases/download/v0.6.0/Zakz-Streak-0.6.0-debug.apk) · [Catatan rilis dan SHA-256](https://github.com/zakz4y/zakz-streak/releases/tag/v0.6.0)
+[Unduh APK Android 0.6.1](https://github.com/zakz4y/zakz-streak/releases/download/v0.6.1/Zakz-Streak-0.6.1-debug.apk) · [Catatan rilis dan SHA-256](https://github.com/zakz4y/zakz-streak/releases/tag/v0.6.1)
+
+## Pesan desktop 1280 × 1280
+
+Perbarui 0.6.0 tanpa menghapus data. Aktifkan **Mode desktop**, lalu pilih **Buka pesan**. Ukuran halaman Pesan tetap 1280 × 1280 piksel CSS saat diperbesar. Login dan mode ponsel tetap memakai ukuran biasa.
+
+- **Pas** menampilkan seluruh halaman persegi. Di layar tegak ada ruang di atas dan bawah.
+- **Isi** memperbesar sampai layar terisi, hingga 400%. Di HP tegak, geser dua jari ke kanan untuk melihat sidebar kiri atau ke kiri untuk melihat percakapan.
+- Renggangkan dua jari untuk memperbesar dan rapatkan untuk memperkecil. Tombol **−** dan **+** juga tersedia. Geser satu jari untuk menggulir daftar chat atau riwayat pesan.
+- **Kunci** menyimpan posisi dan zoom untuk sesi berikutnya. Pilih **Buka** untuk mengubahnya lagi. Saat ukuran layar berubah, posisi disesuaikan agar halaman tetap terjangkau.
+- **⋮ → Kunci gulir halaman luar** terpisah dari kunci zoom. Opsi ini aktif saat pertama kali dipasang. Tinggi dan guliran sidebar mengikuti tata letak TikTok. Jika sidebar kosong, coba nonaktifkan opsi ini, lalu pilih **Pas** setelah membuka kunci tampilan.
+- **⋮ → Diagnostik DOM** memeriksa ukuran halaman, sidebar, kolom pesan dan tombol kirim tanpa mengubah draf atau mengirim pesan. Jika tombol belum muncul, ketik draf lalu ulangi pemeriksaan. Laporan hanya berisi angka dan status.
+
+### Pengujian 0.6.1
+
+| Pas · 100% | Isi kemudian Kunci · 180% pada layar uji |
+| --- | --- |
+| ![Seluruh kotak dan kontrol zoom](docs/pas-0.6.1.png) | ![Kunci aktif, tampilan terpusat](docs/kunci-0.6.1.png) |
+
+Pratinjau menggunakan halaman lokal dengan kontak dan draf tiruan di emulator Android 15. Seluruh 33 tes unit dan 27 tes perangkat lulus. Tes sentuhan memeriksa zoom 250%, geser dua jari, pencegahan ketukan tambahan, guliran sidebar satu jari saat terkunci, dan pemulihan ukuran saat beralih ke login. Tombol Isi, Kunci, Buka, dan Pas juga dicoba di emulator. Tampilan TikTok asli pada perangkat fisik belum diverifikasi.
 
 ## Antrean pesan langsung
 
-Versi ini mengganti forward dengan pengiriman per chat di WebView desktop. Setiap sesi dimulai oleh pengguna dan berakhir saat daftar selesai, terjadi kesalahan, atau pengguna menghentikannya. Tidak ada penjadwalan harian. Gunakan hanya untuk kontak yang setuju menerima pesan dan ikuti batas yang berlaku di TikTok.
+Sejak 0.6.0, aplikasi mengganti forward dengan pengiriman per chat di WebView desktop. Setiap sesi dimulai oleh pengguna dan berakhir saat daftar selesai, terjadi kesalahan, atau pengguna menghentikannya. Tidak ada penjadwalan harian. Gunakan hanya untuk kontak yang setuju menerima pesan dan ikuti batas yang berlaku di TikTok.
 
-1. Perbarui 0.5.0 tanpa menghapus data. Buka **Kelola penerima** dan pilih kontak. **Urutan pertama** bersifat opsional. Chat sumber lama otomatis berada di depan daftar. Periksa rencana lama sebelum mulai, terutama penerima yang masih menunggu konfirmasi.
+1. Buka **Kelola penerima** dan pilih kontak. **Urutan pertama** bersifat opsional. Chat sumber lama otomatis berada di depan daftar. Periksa rencana lama sebelum mulai, terutama penerima yang masih menunggu konfirmasi.
 2. Di **Antrean pesan**, ketik satu pesan atau aktifkan **Variasi bergiliran**. Dalam mode variasi, setiap baris unik menjadi satu pilihan. Pesan dibagikan sesuai urutan antrean dan tetap sama saat dicoba ulang.
 3. Pilih ukuran batch 5–8 chat (awal 5) dan tambahan jeda 0, 15, 30 atau 60 detik. Jeda acak antarkontak 3–8 detik tetap berlaku di batas batch. Contohnya, dengan tambahan 15 detik, setelah kontak kelima aplikasi menunggu 18–23 detik sebelum memproses kontak keenam. Tidak ada jeda setelah penerima terakhir.
 4. Ketuk **Simpan antrean**, lalu periksa setiap penerima dan teksnya. Buka **Pesan TikTok**, pastikan akun TikTok yang masuk benar, tunggu sidebar dimuat, lalu ketuk **Lanjut → Mulai antrean → Mulai kirim**. Izinkan notifikasi. Konfirmasi ini mengizinkan pengiriman sungguhan ke seluruh daftar yang masih menunggu. Membuka chat bisa menandainya sudah dibaca.
@@ -37,7 +56,7 @@ Buka **Antrean pesan → Pengaturan latar belakang · HyperOS** untuk melihat mo
 ### Arsitektur
 
 - [QueueService](app/src/main/java/com/zakz/streak/QueueService.kt) menjalankan satu sesi dari layar aktif menggunakan [foreground service jenis specialUse](https://developer.android.com/develop/background-work/services/fgs/service-types#special-use) dengan notifikasi. Tidak ada restart otomatis. [TikTokBrowser](app/src/main/java/com/zakz/streak/TikTokBrowser.kt) mempertahankan WebView yang sama selama sesi. Reload, HTTP 429 dari TikTok, halaman ditutup, atau renderer hilang menghentikan sesi. Jika proses dimatikan total, status terakhir yang sudah disimpan tetap berlaku.
-- [viewport.js](app/src/main/assets/viewport.js) memasang CSS khusus halaman Pesan saat daftar terdeteksi, mengukur ulang saat ukuran berubah, dan membatasi gulir ke sidebar serta isi percakapan. CSS dilepas saat keluar dari halaman Pesan. [MessageViewport](app/src/main/java/com/zakz/streak/MessageViewport.kt) mengatur lebar desktop 1280 piksel CSS di layar sempit.
+- [viewport.js](app/src/main/assets/viewport.js) membatasi gulir luar di halaman Pesan tanpa mengubah tinggi elemen dalam. [MessageViewport](app/src/main/java/com/zakz/streak/MessageViewport.kt) mengukur WebView desktop sebagai persegi dan menangani gerakan dua jari. [ViewportControls](app/src/main/java/com/zakz/streak/ViewportControls.kt) menyediakan tombol Android di luar area web.
 - [QueueRunner](app/src/main/java/com/zakz/streak/QueueRunner.kt) mengatur jeda dan penyimpanan [status](app/src/main/java/com/zakz/streak/Delivery.kt). [DeliveryBridge](app/src/main/java/com/zakz/streak/DeliveryBridge.kt) menjalankan [delivery.js](app/src/main/assets/delivery.js) untuk menemukan baris, memastikan header lewat [scan.js](app/src/main/assets/scan.js), mengisi editor yang kosong dan memeriksa hasil. Aplikasi membandingkan teks dengan elemen pesan baru di halaman. Hasil JavaScript yang dikembalikan ke antrean berupa kode status.
 - Nama tampilan hanya membantu menemukan chat pribadi. Pengiriman membutuhkan kecocokan @username di header. Grup perlu nama dan penanda grup. Nama grup ganda, label berubah, virtualisasi daftar, atau penanda kirim yang berbeda bisa memerlukan pemeriksaan langsung. Jika tujuan sulit ditemukan, buka chat yang benar secara manual sebelum mencoba lagi.
 

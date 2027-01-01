@@ -116,7 +116,7 @@ private fun HomeScreen(desktop: Boolean, onDesktopChange: (Boolean) -> Unit, onO
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
                 Text("Mode desktop", fontWeight = FontWeight.SemiBold)
                 Text(
-                    if (desktop) "Daftar chat dan percakapan tampil berdampingan. Cubit untuk memperbesar."
+                    if (desktop) "Pesan 1280 × 1280. Zoom atau geser dengan dua jari, lalu kunci tampilan."
                     else "Gunakan tampilan ponsel.",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,

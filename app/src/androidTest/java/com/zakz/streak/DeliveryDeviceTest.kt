@@ -171,7 +171,7 @@ class DeliveryDeviceTest {
         bridge.prepare(plan.next!!, plan.messages.first()) {}
         assertEquals("true", web.js("scrollY===0 && list.scrollTop===0 && user.innerText==='@src'"))
         web.js("$script\n(false)")
-        assertEquals("true", web.js("document.body.scrollHeight>=5000 && !document.querySelector('[data-zakz-layout]')"))
+        assertEquals("true", web.js("document.body.scrollHeight>=5000 && !document.documentElement.hasAttribute('data-zakz-lock')"))
     }
 
     @Test fun migratePendingAndUncertain050Results() = fixture { _, store, _ ->

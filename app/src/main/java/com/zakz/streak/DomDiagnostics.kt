@@ -10,7 +10,7 @@ internal data class DomReport(
     val metrics: List<Pair<String, String>>,
 ) {
     fun asText() = buildString {
-        appendLine("Zakz Streak 0.6.0 · Diagnostik DOM")
+        appendLine("Zakz Streak 0.6.1 · Diagnostik DOM")
         appendLine(summary)
         metrics.forEach { (label, value) -> appendLine("$label · $value") }
     }.trimEnd()
@@ -64,7 +64,12 @@ private fun domReport(
     val candidates = count("candidates")
     val (summary, hint) = when {
         ambiguous -> "Identitas belum pasti" to "Ada beberapa header atau username. Pastikan hanya satu percakapan aktif."
-        chosen && unique -> "Username terdeteksi" to "Kamu bisa menutup panel ini lalu mencoba Pindai teman."
+        chosen && unique -> "Username terdeteksi" to when {
+            count("sidebarRows") == 0 -> "Sidebar belum terbaca. Coba matikan Kunci gulir halaman luar di menu halaman."
+            !data.optBoolean("editable") -> "Editor belum siap. Pastikan kotak pesan sudah tampil."
+            !data.optBoolean("sendEnabled") -> "Tombol kirim bisa tersembunyi saat editor kosong. Periksa lagi setelah mengetik draf tanpa mengirimnya."
+            else -> "Editor dan tombol kirim terdeteksi. Pemeriksaan ini tidak mengirim pesan."
+        }
         chosen && group -> "Grup terdeteksi" to "Nama terlihat tanpa @username. Periksa nama grup di hasil pemindaian sebelum menyimpan."
         chosen -> "Identitas belum terbaca" to "Tunggu sampai @username atau nama grup tampil, lalu periksa lagi."
         hits > 0 -> "Header sempat muncul" to "Tunggu halaman selesai dimuat, lalu ulangi pemeriksaan."
@@ -83,7 +88,21 @@ private fun domReport(
     val x = if (chosen) "${data.optInt("x").coerceIn(-100_000, 100_000)} px" else "—"
     val panel = if (count("paneWidth") > 0)
         "${data.optInt("paneX").coerceIn(-100_000, 100_000)} / ${count("paneWidth")} px" else "—"
+    fun control(total: String, active: String) = when (val n = count(total)) {
+        0 -> "Tidak terdeteksi"
+        1 -> if (data.optBoolean(active)) "Aktif" else "Nonaktif"
+        else -> "$n kandidat"
+    }
     return DomReport(summary, hint, listOf(
+        "Ukuran halaman" to "${count("layout")} × ${count("layoutHeight")} px",
+        "Gulir luar" to if (data.optBoolean("outerLocked")) "Terkunci" else "Bebas",
+        "Sidebar" to when {
+            count("sidebarRows") == 0 -> "Baris tidak terdeteksi"
+            data.optBoolean("sidebarScroll") -> "Bisa digulir"
+            else -> "Gulir belum terdeteksi"
+        },
+        "Kolom pesan" to control("fields", "editable"),
+        "Tombol kirim" to control("sendButtons", "sendEnabled"),
         "Baris chat" to count("rows").toString(),
         "Panel / punya ukuran" to "${count("panes")} / ${count("boxes")}",
         "Metode" to when {

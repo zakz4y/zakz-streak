@@ -2,11 +2,14 @@ package com.zakz.streak
 
 import android.annotation.SuppressLint
 import android.os.SystemClock
+import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.FrameLayout
+import android.widget.LinearLayout
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.material3.MaterialTheme
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.*
@@ -22,6 +25,7 @@ class MessageViewportDeviceTest {
         <style>
           body {margin:0; display:grid; grid-template-columns:72px 320px minmax(200px,1fr);
             color:white; background:#101014; font:18px sans-serif; height:100vh}
+          aside {min-height:0; overflow-y:auto}
           nav,aside {border-right:1px solid #383840}
           nav {text-align:center; color:salmon; padding-top:28px}
           h3,header {margin:0; padding:16px; height:80px; box-sizing:border-box}
@@ -38,9 +42,14 @@ class MessageViewportDeviceTest {
         </aside>
         <main data-e2e="dm-new-chatbox">
           <header><span>Profil uji</span><small>@akun_uji</small></header>
-          <article>Ini tampilan uji.</article><footer>Ketik pesan</footer>
+          <article>Ini tampilan uji.</article><footer data-e2e="dm-new-chat_bottom"><textarea>private_draft</textarea><button aria-label="Kirim">Kirim</button></footer>
         </main>
-        <script>document.querySelector('article').onclick = () => window.tapped = true;</script>
+        <script>
+          document.querySelector('article').onclick = () => window.tapped = true;
+          for(let i=2;i<=36;i++)document.querySelector('aside').insertAdjacentHTML('beforeend',
+            '<div data-e2e="dm-new-conversation-item">Kontak uji ' + i + '<small>Percakapan lokal</small></div>');
+          window.presses=0; document.addEventListener('click',()=>window.presses++);
+        </script>
     """.trimIndent()
 
     private suspend fun WebView.js(script: String) = suspendCancellableCoroutine<String> { c ->
@@ -62,11 +71,18 @@ class MessageViewportDeviceTest {
                 web.webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView, url: String) { ready.complete(Unit) }
                 }
-                viewport = MessageViewport(web, true, TikTokSite.MESSAGES)
-                host.setContentView(FrameLayout(host).apply {
-                    val padding = (56 * resources.displayMetrics.density).toInt()
-                    setPadding(0, padding, 0, padding)
-                    addView(viewport)
+                val prefs = host.getSharedPreferences("test-square", 0)
+                prefs.edit().clear().apply()
+                viewport = MessageViewport(web, true, TikTokSite.MESSAGES, prefs)
+                host.setContentView(LinearLayout(host).apply {
+                    orientation = LinearLayout.VERTICAL
+                    val density = resources.displayMetrics.density
+                    setPadding(0, (36 * density).toInt(), 0, (50 * density).toInt())
+                    setBackgroundColor(0xff101014.toInt())
+                    addView(viewport, LinearLayout.LayoutParams(-1, 0, 1f))
+                    addView(ComposeView(host).apply {
+                        setContent { MaterialTheme(colorScheme = colors) { ViewportControls(viewport) } }
+                    }, -1, -2)
                 })
                 web.loadDataWithBaseURL(TikTokSite.MESSAGES, inbox, "text/html", "utf-8", TikTokSite.MESSAGES)
             }
@@ -90,10 +106,20 @@ class MessageViewportDeviceTest {
     private suspend fun checkLayout(viewport: MessageViewport) {
         val web = viewport.web
         val page = ScanPage.attach(web) { true }
+        viewport.applyLayout()
         delay(400)
         val metrics = page.read("diagnose")
         val width = metrics.getInt("layout")
-        assertTrue(metrics.toString(), width >= 1279)
+        assertEquals(1280, width)
+        assertEquals(1280, metrics.getInt("layoutHeight"))
+        assertTrue(metrics.getBoolean("outerLocked"))
+        assertTrue(metrics.getBoolean("sidebarScroll"))
+        assertTrue(metrics.getBoolean("editable"))
+        assertTrue(metrics.getBoolean("sendEnabled"))
+        assertFalse(metrics.toString().contains("private_draft"))
+        web.js("document.querySelector('button').disabled=true")
+        assertFalse(page.read("diagnose").getBoolean("sendEnabled"))
+        assertEquals("0", web.js("presses"))
         assertEquals(width.toDouble(), metrics.getDouble("width"), 1.0)
         assertEquals(392, metrics.getInt("paneX"))
         assertEquals(width - 392, metrics.getInt("paneWidth"))
@@ -105,8 +131,9 @@ class MessageViewportDeviceTest {
         if (InstrumentationRegistry.getArguments().getString("preview") == "true") delay(4500)
 
         // Touch the far right of the conversation in physical screen coordinates.
-        val x = viewport.width * (width - 90) / width.toFloat()
-        val y = viewport.width * 135f / width
+        val side = viewport.pose.side(viewport.width, viewport.height)
+        val x = web.translationX + side * (width - 90) / width
+        val y = web.translationY + side * 135f / width
         val down = SystemClock.uptimeMillis()
         for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
             val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
@@ -116,14 +143,60 @@ class MessageViewportDeviceTest {
         }
         withTimeout(3000) { while (web.js("!!window.tapped") != "true") delay(50) }
 
-        web.zoomBy(1.6f)
-        delay(350)
-        assertTrue(page.read("diagnose").getInt("width") < width - 20)
+        val midX = viewport.width / 2f
+        val midY = viewport.height / 2f
+        twoFingers(viewport, .1f, .25f)
+        assertEquals(2.5f, viewport.pose.zoom, .01f)
+        assertEquals(1280, page.read("diagnose").getInt("width"))
+        assertEquals(1280, page.read("diagnose").getInt("layoutHeight"))
+        val left = web.translationX
+        val top = web.translationY
+        twoFingers(viewport, .1f, .1f, -45f, -55f)
+        assertTrue(web.translationX < left)
+        assertTrue(web.translationY < top)
+        viewport.toggleLock()
+        val locked = viewport.pose
         viewport.resetZoom()
-        delay(350)
-        val restored = page.read("diagnose")
-        assertEquals(restored.toString(), width.toDouble(), restored.getDouble("width"), 1.0)
-        assertEquals(0, restored.getInt("scroll"))
+        viewport.zoomBy(.5f)
+        twoFingers(viewport, .2f, .1f, 35f, 40f)
+        assertEquals(locked, viewport.pose)
+        assertEquals("1", web.js("presses"))
+        viewport.toggleLock()
+        twoFingers(viewport, .25f, .1f)
+        assertEquals(1f, viewport.pose.zoom, .01f)
+        viewport.fill()
+        assertTrue(viewport.pose.zoom > 1f)
+        viewport.resetZoom()
+        assertEquals(midX, web.translationX + side / 2, .5f)
+        assertEquals(midY, web.translationY + side / 2, .5f)
+
+        // One finger still scrolls the native list even with zoom locked.
+        viewport.toggleLock()
+        val start = SystemClock.uptimeMillis()
+        for (i in 0..10) {
+            val action = when (i) {
+                0 -> MotionEvent.ACTION_DOWN
+                10 -> MotionEvent.ACTION_UP
+                else -> MotionEvent.ACTION_MOVE
+            }
+            val event = MotionEvent.obtain(start, SystemClock.uptimeMillis(), action,
+                web.translationX + side * .18f, web.translationY + side * (.8f - .045f * i), 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            viewport.dispatchTouchEvent(event)
+            event.recycle()
+            delay(32)
+        }
+        delay(500)
+        assertEquals("true", web.js("document.querySelector('aside').scrollTop>0 && scrollY===0"))
+        assertEquals(ViewPose(), viewport.pose)
+        viewport.toggleOuter()
+        delay(150)
+        assertFalse(page.read("diagnose").getBoolean("outerLocked"))
+        assertEquals("true", web.js("document.querySelector('aside').scrollTop>0"))
+        viewport.toggleOuter()
+        viewport.toggleLock()
+        assertEquals("true", web.js("document.querySelector('textarea').value==='private_draft'"))
+        assertEquals("1", web.js("presses"))
 
         viewport.showRoute(TikTokSite.LOGIN)
         delay(250)
@@ -132,5 +205,31 @@ class MessageViewportDeviceTest {
         viewport.showRoute(TikTokSite.MESSAGES)
         delay(350)
         assertEquals(width, page.read("diagnose").getInt("layout"))
+    }
+
+    private fun twoFingers(view: MessageViewport, first: Float, last: Float, dx: Float = 0f, dy: Float = 0f) {
+        val down = SystemClock.uptimeMillis()
+        val properties = Array(2) { index ->
+            MotionEvent.PointerProperties().apply { id = index; toolType = MotionEvent.TOOL_TYPE_FINGER }
+        }
+        fun send(action: Int, count: Int, gap: Float, xShift: Float = 0f, yShift: Float = 0f) {
+            val coords = Array(2) { index ->
+                MotionEvent.PointerCoords().apply {
+                    x = view.width * .5f + xShift + minOf(view.width, view.height) * gap * (if (index == 0) -1 else 1)
+                    y = view.height * .5f + yShift
+                    pressure = 1f
+                    size = 1f
+                }
+            }
+            val ev = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, count, properties,
+                coords, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0)
+            view.dispatchTouchEvent(ev)
+            ev.recycle()
+        }
+        send(MotionEvent.ACTION_DOWN, 1, first)
+        send(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 2, first)
+        send(MotionEvent.ACTION_MOVE, 2, last, dx, dy)
+        send(MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 2, last, dx, dy)
+        send(MotionEvent.ACTION_UP, 1, last, dx, dy)
     }
 }

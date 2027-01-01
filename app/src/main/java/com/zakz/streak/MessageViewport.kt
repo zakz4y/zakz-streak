@@ -1,36 +1,70 @@
 package com.zakz.streak
 
 import android.annotation.SuppressLint
+import android.content.Context
+import android.content.SharedPreferences
+import android.view.MotionEvent
 import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import kotlin.math.ceil
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 internal const val DESKTOP_WIDTH = 1280
+internal const val MAX_ZOOM = 4f
 
 internal data class WebSize(val width: Int, val height: Int, val scale: Float)
 
 internal fun webSize(width: Int, height: Int, density: Float, fit: Boolean): WebSize {
-    val target = ceil(DESKTOP_WIDTH * density).toInt()
-    if (!fit || width <= 0 || height <= 0 || width >= target) return WebSize(width, height, 1f)
-    val scale = width.toFloat() / target
-    return WebSize(target, (height / scale).roundToInt(), scale)
+    if (!fit || width <= 0 || height <= 0) return WebSize(width, height, 1f)
+    val side = (DESKTOP_WIDTH * density).roundToInt().coerceAtLeast(1)
+    return WebSize(side, side, minOf(width, height).toFloat() / side)
 }
 
-// Give responsive layouts a desktop-sized WebView before the page renders.
-// Scale the child about its top-left corner so Android maps touches back into
-// the same coordinates. The toolbar, keyboard insets and dialogs stay native.
-@SuppressLint("ViewConstructor") // Created only in code with an already configured WebView.
+// The centre of the visible portion is stored as fractions of the square.
+// Recompute bounds in physical pixels on rotation, split screen and IME resize.
+internal data class ViewPose(val zoom: Float = 1f, val cx: Float = .5f, val cy: Float = .5f) {
+    fun side(w: Int, h: Int) = minOf(w, h) * zoom
+    fun offset(span: Int, side: Float, center: Float) = if (side <= span) (span - side) / 2
+        else (span / 2f - center * side).coerceIn(span - side, 0f)
+
+    fun transform(w: Int, h: Int, factor: Float, fromX: Float, fromY: Float, toX: Float, toY: Float): ViewPose {
+        if (w <= 0 || h <= 0 || !factor.isFinite() || factor <= 0) return this
+        val amount = (zoom * factor).coerceIn(1f, MAX_ZOOM)
+        val old = side(w, h)
+        val next = minOf(w, h) * amount
+        fun center(span: Int, focus: Float, from: Float, to: Float): Float {
+            if (next <= span) return .5f
+            val point = (from - offset(span, old, focus)) / old
+            val edge = span / (2f * next)
+            return (point + (span / 2f - to) / next).coerceIn(edge, 1f - edge)
+        }
+        return ViewPose(amount, center(w, cx, fromX, toX), center(h, cy, fromY, toY))
+    }
+}
+
+@SuppressLint("ViewConstructor")
 internal class MessageViewport(
     val web: WebView,
     private val desktop: Boolean,
     startUrl: String,
+    private val prefs: SharedPreferences = web.context.getSharedPreferences("desktop_view", Context.MODE_PRIVATE),
 ) : ViewGroup(web.context) {
     var fitted by mutableStateOf(false)
         private set
+    var locked by mutableStateOf(prefs.getBoolean("locked", false))
+        private set
+    var outerLocked by mutableStateOf(prefs.getBoolean("outer", true))
+        private set
+    var pose by mutableStateOf(if (locked) ViewPose(
+        prefs.getFloat("zoom", 1f).coerceIn(1f, MAX_ZOOM),
+        prefs.getFloat("cx", .5f), prefs.getFloat("cy", .5f)
+    ) else ViewPose())
+        private set
+    private var multi = false
+    private var previous: Fingers? = null
 
     init {
         web.pivotX = 0f
@@ -51,7 +85,9 @@ internal class MessageViewport(
         web.settings.apply {
             useWideViewPort = !fit
             loadWithOverviewMode = desktop && !fit
-            builtInZoomControls = fit
+            // Never change Chromium's visual viewport when zooming the square.
+            builtInZoomControls = false
+            setSupportZoom(!fit)
         }
         requestLayout()
     }
@@ -61,22 +97,103 @@ internal class MessageViewport(
     }
 
     fun applyLayout() {
-        if (desktop) web.evaluateJavascript("$layoutScript\n($fitted)", null)
+        if (desktop) web.evaluateJavascript("$layoutScript\n(${fitted && outerLocked})", null)
     }
 
-    fun resetZoom() {
+    fun toggleOuter() {
         if (!fitted) return
-        // WebView clamps to the page minimum. Its zoom factor must exceed 0.01.
-        web.zoomBy(0.05f)
-        web.scrollTo(0, 0)
+        outerLocked = !outerLocked
+        prefs.edit().putBoolean("outer", outerLocked).apply()
+        applyLayout()
+    }
+
+    fun toggleLock() {
+        if (!fitted) return
+        locked = !locked
+        previous = null
+        prefs.edit().putBoolean("locked", locked).putFloat("zoom", pose.zoom)
+            .putFloat("cx", pose.cx).putFloat("cy", pose.cy).apply()
+    }
+
+    private fun move(value: ViewPose) {
+        if (fitted && !locked) {
+            pose = value
+            render()
+        }
+    }
+
+    fun resetZoom() = move(ViewPose())
+
+    fun fill() {
+        val side = minOf(width, height)
+        if (side > 0) move(ViewPose((maxOf(width, height).toFloat() / side).coerceAtMost(MAX_ZOOM)))
+    }
+
+    fun zoomBy(factor: Float) = move(pose.transform(width, height, factor,
+        width / 2f, height / 2f, width / 2f, height / 2f))
+
+    // On the second pointer, cancel the original tap/scroll exactly once.
+    // Consume the entire remaining stream to avoid accidental clicks on lift.
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        val action = event.actionMasked
+        if (action == MotionEvent.ACTION_DOWN) {
+            multi = false
+            previous = null
+        }
+        if (!multi && !fitted) return super.dispatchTouchEvent(event)
+        if (!multi && action == MotionEvent.ACTION_POINTER_DOWN) {
+            multi = true
+            val cancel = MotionEvent.obtain(event)
+            cancel.action = MotionEvent.ACTION_CANCEL
+            super.dispatchTouchEvent(cancel)
+            cancel.recycle()
+            parent?.requestDisallowInterceptTouchEvent(true)
+        }
+        if (!multi) {
+            // The first finger may land in the margin next to the square.
+            return super.dispatchTouchEvent(event) || action == MotionEvent.ACTION_DOWN
+        }
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            multi = false
+            previous = null
+            parent?.requestDisallowInterceptTouchEvent(false)
+        } else if (event.pointerCount == 2 && !locked && fitted &&
+            (action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_MOVE)) {
+            val now = Fingers(event)
+            val old = previous
+            if (old != null && old.span >= 1f && now.span >= 1f) {
+                move(pose.transform(width, height, now.span / old.span, old.x, old.y, now.x, now.y))
+            }
+            previous = now
+        } else previous = null
+        return true
+    }
+
+    private class Fingers(event: MotionEvent) {
+        val x = (event.x + event.getX(1)) / 2
+        val y = (event.y + event.getY(1)) / 2
+        val span = hypot(event.getX(1) - event.x, event.getY(1) - event.y)
+    }
+
+    private fun render() {
+        if (!fitted || web.measuredWidth == 0 || width == 0 || height == 0) {
+            web.scaleX = 1f
+            web.scaleY = 1f
+            web.translationX = 0f
+            web.translationY = 0f
+            return
+        }
+        val side = pose.side(width, height)
+        web.scaleX = side / web.measuredWidth
+        web.scaleY = web.scaleX
+        web.translationX = pose.offset(width, side, pose.cx)
+        web.translationY = pose.offset(height, side, pose.cy)
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val h = MeasureSpec.getSize(heightMeasureSpec)
         val size = webSize(w, h, resources.displayMetrics.density, fitted)
-        web.scaleX = size.scale
-        web.scaleY = size.scale
         web.measure(MeasureSpec.makeMeasureSpec(size.width, MeasureSpec.EXACTLY),
             MeasureSpec.makeMeasureSpec(size.height, MeasureSpec.EXACTLY))
         setMeasuredDimension(w, h)
@@ -84,5 +201,6 @@ internal class MessageViewport(
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         web.layout(0, 0, web.measuredWidth, web.measuredHeight)
+        render()
     }
 }

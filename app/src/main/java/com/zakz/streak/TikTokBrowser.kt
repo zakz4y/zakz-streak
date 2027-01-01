@@ -80,6 +80,13 @@ class TikTokBrowser : ComponentActivity() {
         if (next.error == null) {
             val viewport = next.open(this, desktop)
             browser.addView(viewport, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            if (desktop) browser.addView(ComposeView(this).apply {
+                setContent {
+                    if (viewport.fitted && next.error == null) {
+                        MaterialTheme(colorScheme = colors) { ViewportControls(viewport) }
+                    }
+                }
+            }, MATCH_PARENT, WRAP_CONTENT)
             viewport.web.loadUrl(url)
         }
     }
@@ -163,7 +170,7 @@ private fun Toolbar(
                 Text(page.host, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.titleSmall)
                 Text(when {
-                    page.viewport?.fitted == true -> "Desktop · Pesan"
+                    page.viewport?.fitted == true -> "Desktop · 1280 × 1280"
                     desktop -> "Desktop"
                     else -> "Ponsel"
                 }, style = MaterialTheme.typography.labelSmall,
@@ -188,7 +195,13 @@ private fun Toolbar(
                     if (page.viewport?.fitted == true && web != null) {
                         DropdownMenuItem(text = { Text("Antrean pesan") }, enabled = !ProbeService.report.active,
                             onClick = { showRoutes = false; onDelivery() })
-                        DropdownMenuItem(text = { Text("Pas ke layar") }, onClick = {
+                        DropdownMenuItem(text = { Text("Kunci gulir halaman luar") },
+                            trailingIcon = { Checkbox(checked = page.viewport?.outerLocked == true, onCheckedChange = null) },
+                            onClick = {
+                                showRoutes = false
+                                page.viewport?.toggleOuter()
+                            })
+                        DropdownMenuItem(text = { Text("Pas ke layar") }, enabled = page.viewport?.locked != true, onClick = {
                             showRoutes = false
                             page.viewport?.resetZoom()
                         })
