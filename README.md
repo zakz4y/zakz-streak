@@ -1,6 +1,20 @@
-# Zakz Streak · 0.6.3
+# Zakz Streak · 0.6.4
 
-[Unduh APK Android 0.6.3](https://github.com/zakz4y/zakz-streak/releases/download/v0.6.3/Zakz-Streak-0.6.3-debug.apk) · [Catatan rilis dan SHA-256](https://github.com/zakz4y/zakz-streak/releases/tag/v0.6.3)
+[Unduh APK Android 0.6.4](https://github.com/zakz4y/zakz-streak/releases/download/v0.6.4/Zakz-Streak-0.6.4-debug.apk) · [Catatan rilis dan SHA-256](https://github.com/zakz4y/zakz-streak/releases/tag/v0.6.4)
+
+## Pesan keluar dan posisi halaman di 0.6.4
+
+Pasang **Zakz-Streak-0.6.4-debug.apk** langsung di atas 0.6.3. Pembaruan ini mempertahankan status antrean lama. Jika pesan yang berstatus **Perlu diperiksa** sudah terlihat di chat yang benar, pilih **Sudah terkirim** untuk menghindari duplikat.
+
+- **Pesan pendek** seperti satu huruf kini bisa dikenali di tampilan desktop yang menempatkan teks dan avatar dalam satu baris lebar. Tanpa tanda kirim dari TikTok, aplikasi memerlukan empat pemeriksaan konsisten atas pesan keluar baru. **Terlihat di chat** hanya mengonfirmasi tampilan lokal.
+- **Saat berpindah chat**, antrean menunggu riwayat stabil. Bila perlu, aplikasi menggulir panel kanan satu kali ke pesan terbaru. Jika tujuan atau isi terakhir berubah sebelum pengiriman, antrean dijeda. Diagnostik DOM kini menampilkan jumlah baris dan teks serta jarak ke pesan terbaru tanpa menyalin isi chat.
+- **Saat tampilan dan gulir luar terkunci**, aplikasi mengoreksi pergeseran area yang terlihat meski posisi gulir halaman sudah nol. Zoom dan posisi gulir kedua panel dipertahankan saat koreksi. Aplikasi juga memeriksa ulang daftar chat jika bagian atasnya kosong hampir separuh.
+
+### Pengujian 0.6.4
+
+Seluruh 33 tes unit dan 16 skenario Chromium offline lulus. Android Lint tidak menemukan masalah. Untuk mengulang simulasi setelah membangun APK, jalankan `node tools/check-webview.cjs` dengan Node.js, Playwright, Chromium dan `unzip` tersedia. Pengujian menggunakan skrip dari APK dan halaman tiruan tanpa login.
+
+Pada simulasi yang sama, 0.6.3 belum mengenali kiriman setelah 16 pemeriksaan. Versi 0.6.4 mengenalinya setelah empat pemeriksaan dengan satu klik. Pengukuran posisi halaman pada perangkat fisik dilakukan dengan versi 0.6.3. Paket uji Android 0.6.4 berhasil dibuat, tetapi belum dijalankan di perangkat. Pengiriman ke akun sungguhan tidak diuji.
 
 ## Antrean dan sidebar di 0.6.3
 

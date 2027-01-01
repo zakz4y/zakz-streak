@@ -44,7 +44,7 @@
         '[data-e2e^="dm-"][data-e2e*="chat"][data-e2e$="header"],' +
         '[data-e2e="dm-new-chat_top"],[data-e2e="dm-new-chat-top"]';
     const messageArea = '[role="log"],[data-e2e*="message-item"],[data-e2e*="message-bubble"],' +
-        '[data-e2e*="chat_bottom"],' +
+        '[data-e2e*="chat_bottom"],[data-e2e="dm-new-chat-item"],[data-e2e="dm-new-message-text"],' +
         '[class*="MessageItem"],[class*="MessageBubble"],[contenteditable="true"],textarea,footer';
     const excluded = chatRows + ',[role="dialog"],[aria-modal="true"],[class*="MessageList"],' +
         '[data-e2e*="message-list"],[data-e2e*="chat-main"],[data-e2e*="chat_main"],nav';
@@ -252,7 +252,9 @@
         }
         const gap = Math.max(0, Math.round(first - top));
         const scroll = Math.round(box?.scrollTop || 0);
-        const blank = !visible || (!!box && height > 200 && gap > height * .65);
+        // A virtual spacer can cover just the upper half while the bottom
+        // rows remain mounted. Don't treat that partial render as stable.
+        const blank = !visible || (!!box && height > 200 && gap >= height * .45);
         return {entries, box, top, bottom, blank,
             stamp:[scroll, Math.round(height), index, visible, gap].join('/'),
             metrics:{sidebarRows:entries.length, sidebarScroll:!!scrollable(box),
@@ -261,6 +263,30 @@
     }
     // Internal to the injected delivery script. Never serialize DOM references.
     if (command === 'deliveryList') return sidebarState();
+
+    // The outer DM list is often a reverse flex column. The actual scrolling
+    // element is inside it. Never walk up into the page or the contact list.
+    function historyState() {
+        const lists = all(document, '[data-e2e="dm-new-message-list"]')
+            .filter(n => n.closest(chatbox) && shown(n) && !n.closest(blocked));
+        if (lists.length !== 1) return {ambiguous:lists.length > 1};
+        const list = lists[0];
+        const items = all(list, '[data-e2e="dm-new-chat-item"]');
+        const tail = items[items.length - 1];
+        let box;
+        for (let n = tail?.parentElement; n && list.contains(n); n = n.parentElement) {
+            if (scrollable(n)) { box = n; break; }
+        }
+        const reverse = !!box && getComputedStyle(box).flexDirection === 'column-reverse';
+        const gap = box ? Math.max(0, Math.round(reverse ? -box.scrollTop :
+            box.scrollHeight - box.clientHeight - box.scrollTop)) : 0;
+        const busy = list.matches('[aria-busy="true"]') ||
+            all(list, '[role="progressbar"],[data-e2e="dm-new-message-loading"]')
+                .some(n => !n.closest('[data-e2e="dm-new-chat-item"]') && shown(n));
+        const stamp = [items.length, (box || list).scrollHeight, (box || list).clientHeight, gap].join('/');
+        return {list, box, tail, reverse, busy, gap, stamp, count:items.length};
+    }
+    if (command === 'deliveryHistory') return historyState();
 
     // Dedicated read-only command. Return scalar metrics only, never text,
     // attributes, URLs, profile details, or HTML from the page.
@@ -274,8 +300,11 @@
         const pane = panes.find(node => shown(node) && !node.closest(blocked))?.getBoundingClientRect();
         // Inspect controls by presence and state only. Never read the draft.
         const controls = inspectComposer();
+        const history = historyState();
         return {
             ...located.stats, fallback:located.fallback,
+            dmItems:history.count ?? 0, dmGap:history.gap ?? 0, dmList:!!history.list,
+            dmTexts:history.list ? all(history.list, '[data-e2e="dm-new-message-text"]').length : 0,
             layoutHeight:innerHeight, outerLocked:document.documentElement.hasAttribute('data-zakz-lock'),
             ...sidebarState().metrics,
             fields:controls.fields.length, editable:controls.editable,

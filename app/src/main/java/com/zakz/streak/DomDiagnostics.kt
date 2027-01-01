@@ -10,7 +10,7 @@ internal data class DomReport(
     val metrics: List<Pair<String, String>>,
 ) {
     fun asText() = buildString {
-        appendLine("Zakz Streak 0.6.3 · Diagnostik DOM")
+        appendLine("Zakz Streak 0.6.4 · Diagnostik DOM")
         appendLine(summary)
         metrics.forEach { (label, value) -> appendLine("$label · $value") }
     }.trimEnd()
@@ -125,6 +125,9 @@ private fun domReport(
         "Kunci sentuhan" to if (data.optBoolean("touchLocked")) "Aktif" else "Mati",
         "Tinggi terlihat" to "${count("visibleHeight")} px",
         "Gulir / offset Y" to "${count("scrollY")} / ${count("offsetY")} px",
+        "Baris / teks di riwayat" to if (data.optBoolean("dmList"))
+            "${count("dmItems")} / ${count("dmTexts")}" else "—",
+        "Jarak ke pesan terbaru" to if (data.optBoolean("dmList")) "${count("dmGap")} px" else "—",
         "Baris chat" to count("rows").toString(),
         "Panel / punya ukuran" to "${count("panes")} / ${count("boxes")}",
         "Metode" to when {

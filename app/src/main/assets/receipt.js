@@ -12,10 +12,12 @@
     };
     if (action === 'receipt' && !controls.editable) return reset('unclear');
     const {pane, area} = controls;
-    const row = '[data-message-id],[data-e2e="message-item"],[data-e2e="dm-new-message-item"],' +
+    const dmRow = '[data-e2e="dm-new-chat-item"]';
+    const dmText = '[data-e2e="dm-new-message-text"]';
+    const row = dmRow + ',[data-message-id],[data-e2e="message-item"],[data-e2e="dm-new-message-item"],' +
         '[data-e2e="chat-message-item"],[data-e2e="dm-new-chat-message"],[class*="DivMessageItem"]';
     const bubble = '[data-e2e="message-bubble"],[class*="DivMessageBubble"]';
-    const body = '[data-e2e="message-text"],[data-e2e="message-content"],[class*="MessageText"],[class*="DivMessageContent"]';
+    const body = dmText + ',[data-e2e="message-text"],[data-e2e="message-content"],[class*="MessageText"],[class*="DivMessageContent"]';
     const selector = [row, bubble, body].join(',');
     const mounted = Array.from(pane.querySelectorAll(selector)).filter(n =>
         !area.contains(n) && !n.contains(area) && !n.closest('header,footer,[role="dialog"]'));
@@ -51,7 +53,7 @@
     const incoming = '[data-is-self="false"],[data-outgoing="false"],[data-sender="other"],[data-direction="incoming"]';
     const clean = str => str.replace(/\r\n?/g,'\n').replace(/\u200b/g,'').trim();
     function matchesText(n) {
-        const part = n.querySelector(body) || n.querySelector(bubble) || n;
+        const part = n.querySelector(dmText) || n.querySelector(body) || n.querySelector(bubble) || n;
         if (!shown(part)) return false;
         const actual = clean(part.innerText);
         if (actual === clean(text)) return true;
@@ -64,6 +66,23 @@
         return clean(copy.textContent) === clean(text);
     }
     function rightBubble(n) {
+        // In desktop DMs the item spans the entire pane, even for one letter.
+        // Require the text and right-hand avatar in the same outgoing flex row.
+        const dm = n.matches(dmRow) ? n : n.querySelector(dmRow);
+        if (dm) {
+            const parts = dm.querySelectorAll(dmText);
+            if (parts.length !== 1 || !shown(parts[0])) return false;
+            const line = parts[0].closest('[data-area]');
+            if (!line || !dm.contains(line) || getComputedStyle(line).flexDirection !== 'row-reverse') return false;
+            const avatar = dm.querySelector('[data-e2e="chat-avatar"]');
+            if (!avatar || !shown(avatar)) return false;
+            const p = pane.getBoundingClientRect(), a = avatar.getBoundingClientRect();
+            const r = parts[0].getBoundingClientRect();
+            return p.width > 0 && a.width > 0 && a.height > 0 && r.width > 0 && r.height > 0 &&
+                a.right <= p.right + 2 && a.right >= p.right - Math.min(100, p.width * .2) &&
+                r.left >= p.left && r.right <= a.left + 2 && a.left - r.right <= 48 &&
+                r.bottom > Math.max(0, p.top, a.top) && r.top < Math.min(innerHeight, p.bottom, a.bottom);
+        }
         // Only consider a compact bubble or message container, never arbitrary
         // right-aligned text, a timestamp, a sender name or a full-width row.
         const el = n.matches(bubble) ? n : n.querySelector(bubble) ||

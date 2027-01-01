@@ -38,6 +38,7 @@ internal class DeliveryBridge private constructor(
         } ?: throw PageUnavailable("WebView tidak merespons. Periksa chat.")
         if (!ready()) throw PageUnavailable("Halaman berubah. Periksa chat.")
         val code = runCatching { JSONObject(raw).getString("code") }.getOrNull()
+        if (code == "history" && action == "check") return code
         val note = when (code) {
             "ready", "opened", "scroll", "loading", "end", "target", "staged", "clicked",
             "sent", "outgoing", "noNew", "unclear", "pending", "observing" -> return code
@@ -47,6 +48,7 @@ internal class DeliveryBridge private constructor(
             "overlay" -> "Tutup dialog TikTok sebelum melanjutkan."
             "editor" -> "Kolom pesan tidak dikenali. Periksa izin dan tampilan chat."
             "draft" -> "Ada draf lain di TikTok. Draf tidak ditimpa."
+            "history" -> "Riwayat chat berubah sebelum pengiriman. Periksa chat."
             "ambiguous" -> "Nama ganda. Buka sendiri chat yang sesuai."
             "noButton" -> "Tombol kirim belum ditemukan. Buka Diagnostik DOM saat draf terlihat."
             "multipleButtons" -> "Ada beberapa kandidat tombol kirim. Periksa Diagnostik DOM."
@@ -85,17 +87,19 @@ internal class DeliveryBridge private constructor(
         }
         if (!located) throw RejectedAction("Kontak belum termuat. Buka chat secara manual.")
         var hits = 0
-        var loading = false
-        for (i in 1..18) {
+        var check = ""
+        val required = if (row.group) 5 else 2
+        for (i in 1..45) {
             delay(200)
             gate()
-            val check = run("check", row, text)
-            loading = check == "loading"
+            check = run("check", row, text)
             hits = if (check == "ready") hits + 1 else 0
-            if (hits >= (if (row.group) 5 else 2)) break
+            if (hits >= required) break
+            if (i >= 18 && check == "target") break
         }
-        if (loading) throw RejectedAction("Daftar chat belum stabil. Gunakan Pulihkan tampilan dan periksa chat.")
-        if (hits < (if (row.group) 5 else 2)) throw RejectedAction("Identitas chat tidak dapat dipastikan.")
+        if (check == "loading") throw RejectedAction("Daftar chat belum stabil. Gunakan Pulihkan tampilan dan periksa chat.")
+        if (check == "history") throw RejectedAction("Riwayat chat belum stabil. Periksa pesan terbaru sebelum melanjutkan.")
+        if (hits < required) throw RejectedAction("Identitas chat tidak dapat dipastikan.")
         // Wait for React to mount the editor and replace the idle icon. Never
         // repeat a successful paste or retry submission on a missing receipt.
         suspend fun waitFor(action: String, expected: String) {

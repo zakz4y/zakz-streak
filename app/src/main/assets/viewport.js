@@ -5,6 +5,7 @@
     const inbox = () => location.protocol === 'https:' &&
         /^(www\.)?tiktok\.com$/.test(location.host) && /^\/messages(?:\/|$)/.test(location.pathname);
     const root = document.documentElement;
+    const visual = window.visualViewport;
     const footer = '[data-e2e="dm-new-chat_bottom"],[data-e2e="message-input-area"],[data-e2e="dm-new-chat-bottom"]';
     const pane = '[data-e2e="dm-new-chatbox"],[data-e2e="dm-chatbox"],[data-e2e="chat-box"]';
     const sensitive = el => el instanceof Element && (el.closest(footer) ||
@@ -16,6 +17,10 @@
             document.body.scrollTop = 0;
             document.body.scrollLeft = 0;
         }
+        // A scaled WebView can pan its visual viewport while scrollY stays
+        // zero. Align only the root so neither nested scroller is moved.
+        if (visual && (visual.offsetTop > 1 || visual.offsetLeft > 1))
+            root.scrollIntoView({block:'start', inline:'start', behavior:'instant'});
     };
     if (!inbox() || !document.body) { window[key]?.dispose(); return; }
     if (restore) reset(true);
@@ -33,9 +38,15 @@
     let protect = false;
     // Focusing the web editor may pan an overflow-hidden page even without
     // showing the Android keyboard. Ignore scrolls of the list and history.
+    let frame = 0;
     function keepOrigin(event) {
-        if (!protect || !root.hasAttribute('data-zakz-lock') || !inbox()) return;
-        if (event.target === document || event.target === document.body || event.target === root) reset(false);
+        if (frame || !protect || !root.hasAttribute('data-zakz-lock')) return;
+        if (event.target !== document && event.target !== document.body &&
+            event.target !== root && event.target !== visual) return;
+        frame = requestAnimationFrame(() => {
+            if (protect && root.hasAttribute('data-zakz-lock') && inbox()) reset(false);
+            frame = 0;
+        });
     }
     function guard(event) {
         // An explicit, pre-verified queue action is independent of human taps.
@@ -66,6 +77,9 @@
     }
     function dispose() {
         update(false, false);
+        if (frame) cancelAnimationFrame(frame);
+        visual?.removeEventListener('scroll', keepOrigin);
+        visual?.removeEventListener('resize', keepOrigin);
         window.removeEventListener('scroll', keepOrigin, true);
         window.removeEventListener('popstate', checkRoute);
         for (const type of inputs) window.removeEventListener(type, guard, true);
@@ -75,6 +89,8 @@
     const observer = new MutationObserver(apply);
     window[key] = {dispose, update};
     window.addEventListener('scroll', keepOrigin, {capture:true, passive:true});
+    visual?.addEventListener('scroll', keepOrigin, {passive:true});
+    visual?.addEventListener('resize', keepOrigin, {passive:true});
     for (const type of inputs) window.addEventListener(type, guard, {capture:true, passive:false});
     window.addEventListener('popstate', checkRoute);
     update(outer, touch);

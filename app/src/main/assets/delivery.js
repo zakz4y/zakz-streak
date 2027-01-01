@@ -46,6 +46,27 @@
             list.box.dispatchEvent(new Event('scroll'));
         return list;
     }
+    // The header can switch several seconds before the history catches up.
+    // Sample the tail itself as well as the height (media may still reflow).
+    function historyReady(state, checking) {
+        const h = scan('deliveryHistory');
+        if (!h.list) return !h.ambiguous && !state.history;
+        const prev = state.history;
+        const same = prev && prev.list === h.list && prev.tail === h.tail;
+        // Composing multiple lines can legitimately resize the editor.
+        if (!checking) return same && !h.busy && h.gap <= 4;
+        state.history = h;
+        state.samples = !h.busy && same && prev.stamp === h.stamp ? state.samples + 1 : 0;
+        if (state.samples < (h.tail ? 2 : 7)) return false;
+        if (h.gap <= 4) return true;
+        if (!state.positioned && h.box) {
+            // One bounded adjustment in the history only. Check again after
+            // the virtual list renders. Never call scrollIntoView on a row.
+            state.positioned = true;
+            h.box.scrollTop = h.reverse ? 0 : h.box.scrollHeight;
+        }
+        return false;
+    }
     if (action === 'locate') {
         if (request.first) window.__zakzNavigation = {};
         const state = window.__zakzNavigation;
@@ -103,8 +124,11 @@
         const stable = state.stamp === stamp;
         state.stamp = stamp;
         if (blank || !stable) return result('loading');
+        if (!historyReady(state, true)) return result('history');
         return result('ready');
     }
+    if (action !== 'receipt' && window.__zakzNavigation &&
+        !historyReady(window.__zakzNavigation, false)) return result('history');
     const controls = inspectComposer();
     const {input, send} = controls;
     if (!controls.editable) return result(action === 'receipt' ?

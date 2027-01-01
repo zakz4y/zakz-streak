@@ -136,6 +136,51 @@ class DeliveryDeviceTest {
         assertEquals("1", web.js("sends"))
     }
 
+    @Test fun desktopDmWaitsForHistoryAndConfirmsOnlyTheNewOutgoingRow() = fixture { web, store, bridge ->
+        web.js("""
+            historyList.dataset.e2e='dm-new-message-list';
+            historyList.style='display:flex;flex-direction:column-reverse';
+            historyList.innerHTML='<div id="timeline" style="height:96px;overflow-y:auto"></div>';
+            window.appendDm=direction=>{
+                timeline.insertAdjacentHTML('beforeend',
+                    '<div data-e2e="dm-new-chat-item"><div data-area style="display:flex;flex-direction:'+direction+'">'+
+                    '<div data-e2e="chat-avatar" style="width:20px;height:20px"></div>'+
+                    '<div data-e2e="dm-new-message-text" style="margin:0 4px">p</div></div></div>');
+            };
+            for(let i=0;i<12;i++)appendDm('row-reverse');
+            window.atBottom=false;
+            draft.oninput=()=>atBottom=timeline.scrollHeight-timeline.clientHeight-timeline.scrollTop<3;
+            document.querySelector('button').onclick=()=>{
+                sends++;
+                appendDm('row-reverse');
+                timeline.scrollTop=timeline.scrollHeight;
+                draft.value='';
+            };
+        """.trimIndent())
+        val report = runPlan(store, bridge, plan.copy(messages = listOf("p")))
+        assertTrue(report.log.toString(), report.complete)
+        assertEquals(OUTGOING_NOTE, report.targets.single().note)
+        assertEquals("true", web.js("atBottom && sends===1 && list.scrollTop===0 && scrollY===0"))
+    }
+
+    @Test fun desktopIncomingTextCannotConfirmASend() = fixture { web, store, bridge ->
+        web.js("""
+            historyList.dataset.e2e='dm-new-message-list';
+            historyList.innerHTML='<div data-e2e="dm-new-chat-item">Earlier</div>';
+            document.querySelector('button').onclick=()=>{
+                sends++;
+                historyList.insertAdjacentHTML('beforeend',
+                    '<div data-e2e="dm-new-chat-item"><div data-area style="display:flex">'+
+                    '<div data-e2e="chat-avatar" style="width:20px;height:20px"></div>'+
+                    '<div data-e2e="dm-new-message-text">p</div></div></div>');
+                draft.value='';
+            };
+        """.trimIndent())
+        val report = runPlan(store, bridge, plan.copy(messages = listOf("p")))
+        assertEquals(Outcome.NEEDS_RETRY, report.targets.single().outcome)
+        assertEquals("1", web.js("sends"))
+    }
+
     @Test fun incomingAndRecycledMessagesCannotConfirmAnEmptyDraft() = fixture { web, store, bridge ->
         web.js("""
             historyList.innerHTML='<div data-message-id="old" data-send-status="sent">p</div>';
