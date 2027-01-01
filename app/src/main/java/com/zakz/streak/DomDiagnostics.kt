@@ -10,7 +10,7 @@ internal data class DomReport(
     val metrics: List<Pair<String, String>>,
 ) {
     fun asText() = buildString {
-        appendLine("Zakz Streak 0.6.1 · Diagnostik DOM")
+        appendLine("Zakz Streak 0.6.2 · Diagnostik DOM")
         appendLine(summary)
         metrics.forEach { (label, value) -> appendLine("$label · $value") }
     }.trimEnd()
@@ -67,6 +67,8 @@ private fun domReport(
         chosen && unique -> "Username terdeteksi" to when {
             count("sidebarRows") == 0 -> "Sidebar belum terbaca. Coba matikan Kunci gulir halaman luar di menu halaman."
             !data.optBoolean("editable") -> "Editor belum siap. Pastikan kotak pesan sudah tampil."
+            count("sendButtons") > 1 -> "Ada beberapa kandidat kirim. Aplikasi tidak akan memilih secara acak."
+            count("sendButtons") == 1 && !data.optBoolean("sendEnabled") -> "Tombol kirim nonaktif. Periksa izin pesan atau pembatasan TikTok."
             !data.optBoolean("sendEnabled") -> "Tombol kirim bisa tersembunyi saat editor kosong. Periksa lagi setelah mengetik draf tanpa mengirimnya."
             else -> "Editor dan tombol kirim terdeteksi. Pemeriksaan ini tidak mengirim pesan."
         }
@@ -103,6 +105,17 @@ private fun domReport(
         },
         "Kolom pesan" to control("fields", "editable"),
         "Tombol kirim" to control("sendButtons", "sendEnabled"),
+        "Kandidat / ikon" to "${count("sendButtons")} / ${count("icons")}",
+        "Penanda kirim" to when (count("sendMethod")) {
+            1 -> "Atribut TikTok"
+            2 -> "Label kirim"
+            3 -> "Ikon kirim"
+            4 -> "Formulir"
+            else -> "—"
+        },
+        "Kunci sentuhan" to if (data.optBoolean("touchLocked")) "Aktif" else "Mati",
+        "Tinggi terlihat" to "${count("visibleHeight")} px",
+        "Gulir / offset Y" to "${count("scrollY")} / ${count("offsetY")} px",
         "Baris chat" to count("rows").toString(),
         "Panel / punya ukuran" to "${count("panes")} / ${count("boxes")}",
         "Metode" to when {

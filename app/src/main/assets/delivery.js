@@ -1,6 +1,6 @@
 // One synchronous operation per call. No timers or network requests in the page.
 // Never send solely on the basis of a display name, a click, or an empty editor.
-((request, readHeader) => {
+((request, readHeader, inspectComposer) => {
     'use strict';
     const {action, key, label, text} = request;
     const result = code => ({code});
@@ -66,7 +66,7 @@
         if (group && current() && matches.length === 1) return result('ready');
         if (matches.length) {
             const row = matches[0];
-            if (disabled(row)) return result('disabled');
+            if (disabled(row)) return result('rowDisabled');
             if (box) box.scrollTop += row.getBoundingClientRect().top - box.getBoundingClientRect().top;
             row.click();
             return result('opened');
@@ -79,16 +79,11 @@
     }
     if (!current()) return result('target');
     if (action === 'check') return result('ready');
-    const areas = all('[data-e2e="dm-new-chat_bottom"],[data-e2e="message-input-area"]').filter(shown);
-    const area = areas.find(el => !areas.some(other => el !== other && el.contains(other)));
-    if (!area || areas.some(el => !el.contains(area))) return result('editor');
-    const fields = all('textarea,[contenteditable="true"]',area).filter(shown);
-    if (fields.length !== 1 || disabled(fields[0]) || fields[0].readOnly) return result('editor');
-    const input = fields[0];
+    const controls = inspectComposer();
+    const {input, pane, area, send} = controls;
+    if (!controls.editable) return result('editor');
     const plain = input.tagName === 'TEXTAREA';
     const value = () => norm(plain ? input.value : input.innerText);
-    const pane = area.closest(panels);
-    if (!pane) return result('editor');
     const items = () => all('[data-e2e="message-item"],[data-e2e="dm-new-message-item"],[data-e2e="message-bubble"],[data-message-id],[class*="DivMessageItem"]',pane)
         .filter(el => shown(el) && !area.contains(el));
     const slot = '__zakzSubmission';
@@ -131,11 +126,13 @@
         return result('staged');
     }
     if (value() !== text) return result('changed');
-    const buttons = all('[data-e2e="message-send-button"],[data-e2e="dm-new-chat-send"],button[aria-label="send" i],button[aria-label="kirim" i],button[aria-label="send message" i],button[aria-label="kirim pesan" i]',area).filter(shown);
-    if (buttons.length !== 1 || disabled(buttons[0])) return result('disabled');
+    if (!controls.buttons.length) return result('noButton');
+    if (!send) return result('multipleButtons');
+    if (!controls.sendEnabled) return result('disabled');
     if (action === 'verify') return result('ready');
     if (action !== 'commit' || !current()) return result('changed');
     window[slot] = {input, nodes:new WeakSet(items())};
-    buttons[0].click();
+    if (typeof send.click === 'function') send.click();
+    else send.dispatchEvent(new MouseEvent('click', {bubbles:true, cancelable:true, view:window}));
     return result('clicked');
 })

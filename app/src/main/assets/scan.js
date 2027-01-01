@@ -1,5 +1,5 @@
 // Each call is synchronous. Only 'open' may click, and only on a conversation row.
-((command, index) => {
+((command, index, inspectComposer) => {
     const all = (node, selector) => Array.from(node.querySelectorAll(selector));
     const shown = el => el && el.getClientRects().length > 0 &&
         getComputedStyle(el).visibility !== 'hidden' && !el.closest('[aria-hidden=true]');
@@ -235,17 +235,16 @@
             if (scrollable(n)) { sidebar = n; break; }
         }
         // Inspect controls by presence and state only. Never read the draft.
-        const areas = all(document, '[data-e2e="dm-new-chat_bottom"],[data-e2e="message-input-area"]').filter(shown);
-        const area = areas.find(n => areas.every(parent => parent.contains(n)) && n.closest(chatbox));
-        const fields = area ? all(area, 'textarea,[contenteditable="true"]').filter(shown) : [];
-        const buttons = area ? all(area, '[data-e2e="message-send-button"],[data-e2e="dm-new-chat-send"],button[aria-label="send" i],button[aria-label="kirim" i],button[aria-label="send message" i],button[aria-label="kirim pesan" i]').filter(shown) : [];
-        const enabled = n => !n.readOnly && !n.closest(':disabled,[aria-disabled="true"],[aria-busy="true"]');
+        const controls = inspectComposer();
         return {
             ...located.stats, fallback:located.fallback,
             layoutHeight:innerHeight, outerLocked:document.documentElement.hasAttribute('data-zakz-lock'),
             sidebarRows:conversations.length, sidebarScroll:!!sidebar,
-            fields:fields.length, editable:fields.length === 1 && enabled(fields[0]),
-            sendButtons:buttons.length, sendEnabled:buttons.length === 1 && enabled(buttons[0]),
+            fields:controls.fields.length, editable:controls.editable,
+            sendButtons:controls.buttons.length, sendEnabled:controls.sendEnabled,
+            sendMethod:controls.method, icons:controls.icons, touchLocked:document.documentElement.hasAttribute('data-zakz-touch'),
+            visibleHeight:Math.round(viewport?.height ?? innerHeight), offsetY:Math.round(viewport?.offsetTop || 0),
+            scrollY:Math.round(window.scrollY),
             messages:true, rows:all(document, dmRow).filter(shown).length,
             panes:panes.length, boxes:panes.filter(el => el.getClientRects().length > 0).length,
             candidates:candidates.length, headers:roots.length,

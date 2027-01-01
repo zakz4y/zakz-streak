@@ -27,10 +27,24 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
+import androidx.core.graphics.Insets
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+
+internal fun installBrowserInsets(root: View, viewport: () -> MessageViewport?) {
+    ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+        val handled = WindowInsetsCompat.Type.systemBars() or
+            WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime()
+        val pad = insets.getInsets(handled)
+        v.setPadding(pad.left, pad.top, pad.right, pad.bottom)
+        viewport()?.keyboardChanged(insets.isVisible(WindowInsetsCompat.Type.ime()))
+        // The parent has made space already. Avoid a second resize of the
+        // Chromium visual viewport, including the transition back to zero.
+        WindowInsetsCompat.Builder(insets).setInsets(handled, Insets.NONE).build()
+    }
+}
 
 class TikTokBrowser : ComponentActivity() {
     private lateinit var root: FrameLayout
@@ -40,12 +54,7 @@ class TikTokBrowser : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         root = FrameLayout(this)
-        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
-            val pad = insets.getInsets(WindowInsetsCompat.Type.systemBars() or
-                WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
-            v.setPadding(pad.left, pad.top, pad.right, pad.bottom)
-            insets
-        }
+        installBrowserInsets(root) { if (::page.isInitialized) page.viewport else null }
         setContentView(root)
         onBackPressedDispatcher.addCallback(this) {
             val web = page.view
@@ -163,7 +172,8 @@ private fun Toolbar(
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onClose) { Icon(Icons.Default.Close, "Kembali ke Zakz Streak") }
-            IconButton(onClick = { web?.loadUrl(TikTokSite.MESSAGES) }, enabled = web != null) {
+            IconButton(onClick = { web?.loadUrl(TikTokSite.MESSAGES) },
+                enabled = web != null && !(page.viewport?.fitted == true && page.viewport?.locked == true)) {
                 Icon(Icons.AutoMirrored.Filled.Send, "Buka pesan")
             }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -195,6 +205,10 @@ private fun Toolbar(
                     if (page.viewport?.fitted == true && web != null) {
                         DropdownMenuItem(text = { Text("Antrean pesan") }, enabled = !ProbeService.report.active,
                             onClick = { showRoutes = false; onDelivery() })
+                        DropdownMenuItem(text = { Text("Pulihkan tampilan") }, onClick = {
+                            showRoutes = false
+                            page.viewport?.restoreDisplay()
+                        })
                         DropdownMenuItem(text = { Text("Kunci gulir halaman luar") },
                             trailingIcon = { Checkbox(checked = page.viewport?.outerLocked == true, onCheckedChange = null) },
                             onClick = {
@@ -307,7 +321,7 @@ private class TikTokPage(val startUrl: String) : WebViewClient() {
     fun open(context: Context, desktop: Boolean): MessageViewport {
         require(startUrl in setOf(TikTokSite.MESSAGES, TikTokSite.LOGIN, TikTokSite.HOME, TikTokSite.EMAIL))
         WebView.setWebContentsDebuggingEnabled(false)
-        val browser = WebView(context)
+        val browser = MessageWebView(context)
         browser.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true

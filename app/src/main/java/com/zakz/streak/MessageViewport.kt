@@ -5,6 +5,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.view.MotionEvent
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputMethodManager
 import android.webkit.WebView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,6 +17,15 @@ import kotlin.math.roundToInt
 
 internal const val DESKTOP_WIDTH = 1280
 internal const val MAX_ZOOM = 4f
+
+// The lock belongs only to desktop Messages, never to login or native forms.
+@SuppressLint("ViewConstructor")
+internal class MessageWebView(context: Context) : WebView(context) {
+    var manualInputLocked = false
+    override fun onCheckIsTextEditor() = !manualInputLocked && super.onCheckIsTextEditor()
+    override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? =
+        if (manualInputLocked) null else super.onCreateInputConnection(outAttrs)
+}
 
 internal data class WebSize(val width: Int, val height: Int, val scale: Float)
 
@@ -65,6 +77,15 @@ internal class MessageViewport(
         private set
     private var multi = false
     private var previous: Fingers? = null
+    var keyboardVisible = false
+        private set
+    private val recover = Runnable {
+        if (isAttachedToWindow && fitted && web.parent === this && !keyboardVisible) {
+            web.scrollTo(0, 0)
+            applyLayout(restore = true)
+            render()
+        }
+    }
 
     init {
         web.pivotX = 0f
@@ -82,6 +103,9 @@ internal class MessageViewport(
         val fit = desktop && TikTokSite.isMessagesPage(url)
         if (fitted == fit) return
         fitted = fit
+        removeCallbacks(recover)
+        keyboardVisible = false
+        (web as? MessageWebView)?.manualInputLocked = fit && locked
         web.settings.apply {
             useWideViewPort = !fit
             loadWithOverviewMode = desktop && !fit
@@ -96,8 +120,33 @@ internal class MessageViewport(
         context.assets.open("viewport.js").bufferedReader().use { it.readText() }
     }
 
-    fun applyLayout() {
-        if (desktop) web.evaluateJavascript("$layoutScript\n(${fitted && outerLocked})", null)
+    fun applyLayout(restore: Boolean = false) {
+        if (desktop) web.evaluateJavascript(
+            "$layoutScript\n(${fitted && outerLocked}, ${fitted && locked}, ${fitted && restore})", null
+        )
+    }
+
+    fun keyboardChanged(visible: Boolean) {
+        if (!fitted || visible == keyboardVisible) return
+        keyboardVisible = visible
+        removeCallbacks(recover)
+        // Wait for Android to finish relaying out the window after IME dismissal.
+        if (!visible) postOnAnimationDelayed(recover, 120)
+    }
+
+    fun restoreDisplay() {
+        if (!fitted) return
+        context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(web.windowToken, 0)
+        web.scrollTo(0, 0)
+        applyLayout(restore = true)
+        requestLayout()
+        removeCallbacks(recover)
+        postOnAnimationDelayed(recover, 120)
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(recover)
+        super.onDetachedFromWindow()
     }
 
     fun toggleOuter() {
@@ -110,9 +159,11 @@ internal class MessageViewport(
     fun toggleLock() {
         if (!fitted) return
         locked = !locked
+        (web as? MessageWebView)?.manualInputLocked = locked
         previous = null
         prefs.edit().putBoolean("locked", locked).putFloat("zoom", pose.zoom)
             .putFloat("cx", pose.cx).putFloat("cy", pose.cy).apply()
+        if (locked) restoreDisplay() else applyLayout()
     }
 
     private fun move(value: ViewPose) {

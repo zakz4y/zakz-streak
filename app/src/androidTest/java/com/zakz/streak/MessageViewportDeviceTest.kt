@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
+import android.view.inputmethod.InputMethodManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.LinearLayout
@@ -56,13 +57,15 @@ class MessageViewportDeviceTest {
         evaluateJavascript(script) { if (c.isActive) c.resume(it) }
     }
 
+    @Test fun desktopFitsAndAcceptsTouchesThenReturnsToPhoneSizeForLogin() = fixture { checkLayout(it) }
+
     @SuppressLint("SetJavaScriptEnabled")
-    @Test fun desktopFitsAndAcceptsTouchesThenReturnsToPhoneSizeForLogin() {
+    private fun fixture(test: suspend (MessageViewport) -> Unit) {
         ActivityScenario.launch(MainActivity::class.java).use { activity ->
             val ready = CompletableDeferred<Unit>()
             lateinit var viewport: MessageViewport
             activity.onActivity { host ->
-                val web = WebView(host)
+                val web = MessageWebView(host)
                 web.settings.apply {
                     blockNetworkLoads = true
                     javaScriptEnabled = true
@@ -76,8 +79,7 @@ class MessageViewportDeviceTest {
                 viewport = MessageViewport(web, true, TikTokSite.MESSAGES, prefs)
                 host.setContentView(LinearLayout(host).apply {
                     orientation = LinearLayout.VERTICAL
-                    val density = resources.displayMetrics.density
-                    setPadding(0, (36 * density).toInt(), 0, (50 * density).toInt())
+                    installBrowserInsets(this) { viewport }
                     setBackgroundColor(0xff101014.toInt())
                     addView(viewport, LinearLayout.LayoutParams(-1, 0, 1f))
                     addView(ComposeView(host).apply {
@@ -90,7 +92,7 @@ class MessageViewportDeviceTest {
                 runBlocking {
                     withTimeout(25000) {
                         ready.await()
-                        withContext(Dispatchers.Main) { checkLayout(viewport) }
+                        withContext(Dispatchers.Main) { test(viewport) }
                     }
                 }
             } finally {
@@ -101,6 +103,68 @@ class MessageViewportDeviceTest {
                 }
             }
         }
+    }
+
+    private suspend fun tap(viewport: MessageViewport, selector: String) {
+        val point = org.json.JSONArray(viewport.web.js("""
+            (() => {
+                const r = document.querySelector('$selector').getBoundingClientRect();
+                return [(r.left+r.width/2)/innerWidth,(r.top+r.height/2)/innerHeight];
+            })()
+        """.trimIndent()))
+        val side = viewport.pose.side(viewport.width, viewport.height)
+        val x = viewport.web.translationX + side * point.getDouble(0).toFloat()
+        val y = viewport.web.translationY + side * point.getDouble(1).toFloat()
+        val down = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val e = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
+            e.source = InputDevice.SOURCE_TOUCHSCREEN
+            viewport.dispatchTouchEvent(e)
+            e.recycle()
+            delay(65)
+        }
+        delay(350)
+    }
+
+    @Test fun lockBlocksPhysicalTapsAndRecoversWithoutReload() = fixture { viewport ->
+        val web = viewport.web
+        viewport.applyLayout()
+        delay(400)
+        web.js("document.querySelector('aside').scrollTop=300; window.marker=42")
+        viewport.toggleLock()
+        delay(300)
+        tap(viewport, "textarea")
+        tap(viewport, "button")
+        assertEquals("0", web.js("presses"))
+        assertFalse(viewport.keyboardVisible)
+        assertEquals("false", web.js("document.activeElement===document.querySelector('textarea')"))
+        viewport.toggleOuter()
+        delay(200)
+        tap(viewport, "button")
+        assertEquals("0", web.js("presses"))
+        viewport.toggleLock()
+        delay(250)
+        tap(viewport, "button")
+        assertEquals("1", web.js("presses"))
+        viewport.toggleOuter()
+        delay(150)
+        val height = viewport.height
+        tap(viewport, "textarea")
+        assertEquals("true", web.js("document.activeElement===document.querySelector('textarea')"))
+        if (InstrumentationRegistry.getArguments().getString("imeFixture") == "true") {
+            withTimeout(4500) { while (!viewport.keyboardVisible) delay(50) }
+            assertTrue(viewport.height < height)
+            web.context.getSystemService(InputMethodManager::class.java)
+                .hideSoftInputFromWindow(web.windowToken, 0)
+            withTimeout(4500) { while (viewport.keyboardVisible) delay(50) }
+            delay(600)
+            assertEquals(height, viewport.height)
+            assertEquals("false", web.js("document.activeElement===document.querySelector('textarea')"))
+        }
+        viewport.restoreDisplay()
+        delay(500)
+        assertEquals("true", web.js("marker===42 && scrollY===0 && innerWidth===1280 && innerHeight===1280"))
+        assertEquals("true", web.js("document.querySelector('aside').scrollTop===300 && document.querySelector('textarea').value==='private_draft'"))
     }
 
     private suspend fun checkLayout(viewport: MessageViewport) {

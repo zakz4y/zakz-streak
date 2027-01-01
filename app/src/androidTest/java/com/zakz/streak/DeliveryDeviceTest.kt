@@ -174,6 +174,84 @@ class DeliveryDeviceTest {
         assertEquals("true", web.js("document.body.scrollHeight>=5000 && !document.documentElement.hasAttribute('data-zakz-lock')"))
     }
 
+    @Test fun nestedIconAndLongLabelResolveOnceWithoutChoosingEmoji() = fixture { web, store, bridge ->
+        web.js("""
+            const outer = draft.parentElement;
+            outer.querySelector('button').remove();
+            draft.outerHTML='<div data-e2e="message-input-area"><textarea id="draft"></textarea></div>';
+            window.wrong=0;
+            outer.insertAdjacentHTML('beforeend',
+                '<button aria-label="Emoji" onclick="wrong++"><svg></svg></button>' +
+                '<button aria-label="Gambar" onclick="wrong++"><svg></svg></button>' +
+                '<div role="button" aria-label="Send a message" onclick="sendText()"><svg data-e2e="message-send-button"></svg></div>');
+        """.trimIndent())
+        val report = ScanPage.attach(web) { true }.read("diagnose")
+        assertEquals(1, report.getInt("sendButtons"))
+        assertTrue(report.getBoolean("sendEnabled"))
+        assertEquals("0", web.js("sends"))
+        assertTrue(runPlan(store, bridge).complete)
+        assertEquals("true", web.js("wrong===0 && sends===1"))
+    }
+
+    @Test fun hiddenSendIconDoesNotPromoteAnUnrelatedControl() = fixture { web, store, bridge ->
+        web.js("""
+            window.wrong=0;
+            document.querySelector('button').outerHTML=
+                '<button onclick="wrong++"><svg></svg><svg style="display:none" data-icon="send"></svg></button>' +
+                '<div style="visibility:hidden" data-e2e="message-send-button" onclick="wrong++">Kirim</div>';
+        """.trimIndent())
+        val page = ScanPage.attach(web) { true }
+        assertEquals(0, page.read("diagnose").getInt("sendButtons"))
+        web.js("""
+            draft.insertAdjacentHTML('afterend',
+                '<div data-e2e="dm-new-chat_send" onclick="sendText()"><svg data-icon="paper-plane"></svg></div>');
+        """.trimIndent())
+        assertEquals(1, page.read("diagnose").getInt("sendButtons"))
+        assertTrue(runPlan(store, bridge).complete)
+        assertEquals("true", web.js("wrong===0 && sends===1"))
+    }
+
+    @Test fun delayedControlIsWaitedForWithoutDuplicatePasteOrClick() = fixture { web, store, bridge ->
+        web.js("""
+            window.pastes=0;
+            document.querySelector('button').remove();
+            draft.addEventListener('input',()=>{
+                pastes++;
+                setTimeout(()=>draft.insertAdjacentHTML('afterend',
+                  '<button aria-label="Send a message" onclick="sendText()">→</button>'),1000);
+            });
+        """.trimIndent())
+        val report = runPlan(store, bridge)
+        assertTrue(report.log.toString(), report.complete)
+        assertEquals("true", web.js("pastes===1 && sends===1"))
+    }
+
+    @Test fun distinctErrorsForUnknownIconsAmbiguityAndDisabledControls() = fixture { web, _, bridge ->
+        val page = ScanPage.attach(web) { true }
+        suspend fun blocked(count: Int, phrase: String) {
+            val data = page.read("diagnose")
+            assertEquals(count, data.getInt("sendButtons"))
+            assertFalse(data.getBoolean("sendEnabled"))
+            val error = runCatching { bridge.prepare(plan.next!!, plan.messages.first()) {} }.exceptionOrNull()
+            assertTrue(error.toString(), error is RejectedAction && error.reason.contains(phrase))
+            assertEquals("0", web.js("sends"))
+        }
+        web.js("""document.querySelector('button').outerHTML='<button aria-label="Emoji" onclick="sendText()"><svg></svg></button>'""")
+        blocked(0, "belum ditemukan")
+        web.js("""draft.insertAdjacentHTML('afterend','<button title="Kirim pesan" onclick="sendText()">→</button><button aria-label="Send" onclick="sendText()">→</button>')""")
+        blocked(2, "beberapa kandidat")
+        web.js("""document.querySelector('[title]').remove(); document.querySelector('[aria-label="Send"]').disabled=true""")
+        blocked(1, "nonaktif")
+    }
+
+    @Test fun manualTouchLockPreservesConfirmedQueueActionAndDraft() = fixture { web, store, bridge ->
+        val script = web.context.assets.open("viewport.js").bufferedReader().use { it.readText() }
+        web.js("$script\n(false,true)")
+        assertTrue(ScanPage.attach(web) { true }.read("diagnose").getBoolean("touchLocked"))
+        assertTrue(runPlan(store, bridge).complete)
+        assertEquals("1", web.js("sends"))
+    }
+
     @Test fun migratePendingAndUncertain050Results() = fixture { _, store, _ ->
         val legacy = """{"text":"🔥","targets":[{"key":"src","label":"N","outcome":"SENT"},{"key":"b","label":"B","outcome":"CHECK"},{"key":"c","label":"C","outcome":"WAITING"}]}"""
         store.prefs.edit().putString("session", legacy).apply()

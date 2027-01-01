@@ -17,7 +17,7 @@ internal class DeliveryBridge private constructor(
                 throw PageUnavailable("Masuk ke TikTok dan buka halaman Pesan.")
             val script = withContext(Dispatchers.IO) {
                 fun read(name: String) = web.context.assets.open(name).bufferedReader().use { it.readText() }
-                "((request) => ${read("delivery.js")}\n(request, () => (\n${read("scan.js")}\n('deliveryHeader', -1))))"
+                "((request) => ${read("delivery.js")}\n(request, () => (\n${read("scan.js")}\n('deliveryHeader', -1)), ${read("composer.js")}))"
             }
             return DeliveryBridge(web, script) {
                 ready() && web.isAttachedToWindow && TikTokSite.sameScanPage(origin, web.url.orEmpty())
@@ -47,10 +47,14 @@ internal class DeliveryBridge private constructor(
             "draft" -> "Ada draf lain di TikTok. Draf tidak ditimpa."
             "missing" -> "Kontak belum ditemukan. Buka chat yang sesuai secara manual."
             "ambiguous" -> "Nama ganda. Buka sendiri chat yang sesuai."
-            "disabled" -> "Tombol kirim tidak dikenali atau dinonaktifkan."
+            "noButton" -> "Tombol kirim belum ditemukan. Buka Diagnostik DOM saat draf terlihat."
+            "multipleButtons" -> "Ada beberapa kandidat tombol kirim. Periksa Diagnostik DOM."
+            "disabled" -> "Tombol kirim terdeteksi tetapi nonaktif. Periksa batasan atau izin TikTok."
+            "rowDisabled" -> "Chat ini tidak dapat dibuka."
             else -> "Halaman atau isi editor berubah. Periksa chat."
         }
-        throw RejectedAction(note, code == "failed")
+        throw RejectedAction(note, failed = code == "failed",
+            transient = code in setOf("editor", "noButton", "multipleButtons", "disabled"))
     }
 
     suspend fun prepare(row: Destination, text: String, gate: suspend () -> Unit) {
@@ -72,11 +76,23 @@ internal class DeliveryBridge private constructor(
             if (hits >= (if (row.group) 5 else 2)) break
         }
         if (hits < (if (row.group) 5 else 2)) throw RejectedAction("Identitas chat tidak dapat dipastikan.")
-        gate()
-        check(run("stage", row, text) == "staged")
+        // Wait for React to mount the editor and replace the idle icon. Never
+        // repeat a successful paste or retry submission on a missing receipt.
+        suspend fun waitFor(action: String, expected: String) {
+            for (attempt in 0..12) {
+                gate()
+                try {
+                    if (run(action, row, text) != expected) throw RejectedAction("Tujuan berubah.")
+                    return
+                } catch (e: RejectedAction) {
+                    if (!e.transient || attempt == 12) throw e
+                    delay(200)
+                }
+            }
+        }
+        waitFor("stage", "staged")
         delay(450)
-        gate()
-        if (run("verify", row, text) != "ready") throw RejectedAction("Tujuan berubah.")
+        waitFor("verify", "ready")
     }
 
     suspend fun submit(row: Destination, text: String) {
@@ -94,4 +110,8 @@ internal class DeliveryBridge private constructor(
     }
 }
 
-internal class RejectedAction(val reason: String, val failed: Boolean = false) : Exception(reason)
+internal class RejectedAction(
+    val reason: String,
+    val failed: Boolean = false,
+    val transient: Boolean = false,
+) : Exception(reason)

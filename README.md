@@ -1,10 +1,24 @@
-# Zakz Streak · 0.6.1
+# Zakz Streak · 0.6.2
 
-[Unduh APK Android 0.6.1](https://github.com/zakz4y/zakz-streak/releases/download/v0.6.1/Zakz-Streak-0.6.1-debug.apk) · [Catatan rilis dan SHA-256](https://github.com/zakz4y/zakz-streak/releases/tag/v0.6.1)
+[Unduh APK Android 0.6.2](https://github.com/zakz4y/zakz-streak/releases/download/v0.6.2/Zakz-Streak-0.6.2-debug.apk) · [Catatan rilis dan SHA-256](https://github.com/zakz4y/zakz-streak/releases/tag/v0.6.2)
+
+## Perbaikan tombol kirim dan keyboard
+
+Pasang **Zakz-Streak-0.6.2-debug.apk** di atas 0.6.1. Status antrean sebelumnya tetap tersimpan. Jika ada pesan berstatus **Perlu diperiksa**, periksa chat di TikTok sebelum memilih **Sudah terkirim** atau **Coba lagi**. Pembaruan tidak mengirim ulang apa pun.
+
+- Pencarian tombol mencakup label seperti “Send a message”, penanda kirim pada ikon, dan tombol di samping kotak pesan. Ikon dan tombol induknya dihitung satu kali. Aplikasi mengabaikan ikon tersembunyi dan tidak memilih sembarang ikon seperti emoji atau gambar.
+- Jika tombol lambat muncul, aplikasi memeriksa ulang hingga 12 kali dengan jeda 200 milidetik. Antrean dijeda jika tombol tidak ditemukan, nonaktif, atau ada beberapa kandidat. Setiap keadaan punya keterangan sendiri. Aplikasi tidak menekan Enter atau mengirim ulang saat hasil pengiriman belum jelas.
+- Di Pesan desktop, **Kunci** juga melindungi kolom pesan dan tombol kirim dari salah ketuk. Gunakan **Buka** sebelum mengetik manual. Daftar chat dan riwayat pesan tetap bisa digulir. Kunci tampilan tidak menjeda antrean yang sudah dikonfirmasi. Untuk itu gunakan **Jeda** atau **Stop**.
+- Setelah keyboard ditutup, aplikasi memulihkan posisi halaman luar. Jika masih bergeser, gunakan **⋮ → Pulihkan tampilan**. Tindakan ini tidak memuat ulang TikTok, menghapus draf, atau mengubah zoom tersimpan.
+- Untuk memeriksa tombol tanpa mengirim, pastikan antrean dijeda. Pilih **Buka**, ketik draf jika kolom masih kosong, tutup keyboard, lalu buka **⋮ → Diagnostik DOM**. Periksa **Tombol kirim**, **Kandidat / ikon**, **Penanda kirim**, **Tinggi terlihat**, dan **Gulir / offset Y**. Jika masalah berlanjut, gunakan **Salin laporan** dan bagikan teksnya tanpa menyertakan percakapan.
+
+### Pengujian 0.6.2
+
+Seluruh 33 tes unit dan 33 tes perangkat lulus. Pengujian mencakup pembaruan dari 0.6.1 di emulator Android 15, sentuhan langsung pada editor dan tombol kirim, keyboard Android, serta pemulihan tampilan 1280 × 1280 tanpa memuat ulang. Pengujian memakai halaman lokal dengan data tiruan dan akses jaringan WebView diblokir. TikTok langsung dan perangkat POCO dengan HyperOS belum diuji.
 
 ## Pesan desktop 1280 × 1280
 
-Perbarui 0.6.0 tanpa menghapus data. Aktifkan **Mode desktop**, lalu pilih **Buka pesan**. Ukuran halaman Pesan tetap 1280 × 1280 piksel CSS saat diperbesar. Login dan mode ponsel tetap memakai ukuran biasa.
+Aktifkan **Mode desktop**, lalu pilih **Buka pesan**. Ukuran halaman Pesan tetap 1280 × 1280 piksel CSS saat diperbesar. Login dan mode ponsel tetap memakai ukuran biasa.
 
 - **Pas** menampilkan seluruh halaman persegi. Di layar tegak ada ruang di atas dan bawah.
 - **Isi** memperbesar sampai layar terisi, hingga 400%. Di HP tegak, geser dua jari ke kanan untuk melihat sidebar kiri atau ke kiri untuk melihat percakapan.
@@ -58,6 +72,7 @@ Buka **Antrean pesan → Pengaturan latar belakang · HyperOS** untuk melihat mo
 - [QueueService](app/src/main/java/com/zakz/streak/QueueService.kt) menjalankan satu sesi dari layar aktif menggunakan [foreground service jenis specialUse](https://developer.android.com/develop/background-work/services/fgs/service-types#special-use) dengan notifikasi. Tidak ada restart otomatis. [TikTokBrowser](app/src/main/java/com/zakz/streak/TikTokBrowser.kt) mempertahankan WebView yang sama selama sesi. Reload, HTTP 429 dari TikTok, halaman ditutup, atau renderer hilang menghentikan sesi. Jika proses dimatikan total, status terakhir yang sudah disimpan tetap berlaku.
 - [viewport.js](app/src/main/assets/viewport.js) membatasi gulir luar di halaman Pesan tanpa mengubah tinggi elemen dalam. [MessageViewport](app/src/main/java/com/zakz/streak/MessageViewport.kt) mengukur WebView desktop sebagai persegi dan menangani gerakan dua jari. [ViewportControls](app/src/main/java/com/zakz/streak/ViewportControls.kt) menyediakan tombol Android di luar area web.
 - [QueueRunner](app/src/main/java/com/zakz/streak/QueueRunner.kt) mengatur jeda dan penyimpanan [status](app/src/main/java/com/zakz/streak/Delivery.kt). [DeliveryBridge](app/src/main/java/com/zakz/streak/DeliveryBridge.kt) menjalankan [delivery.js](app/src/main/assets/delivery.js) untuk menemukan baris, memastikan header lewat [scan.js](app/src/main/assets/scan.js), mengisi editor yang kosong dan memeriksa hasil. Aplikasi membandingkan teks dengan elemen pesan baru di halaman. Hasil JavaScript yang dikembalikan ke antrean berupa kode status.
+- [composer.js](app/src/main/assets/composer.js) memeriksa kontrol editor yang sama untuk pengiriman dan diagnostik. [viewport.js](app/src/main/assets/viewport.js) memisahkan penguncian sentuhan dari guliran luar. Pemulihan hanya mengatur ulang posisi gulir halaman luar.
 - Nama tampilan hanya membantu menemukan chat pribadi. Pengiriman membutuhkan kecocokan @username di header. Grup perlu nama dan penanda grup. Nama grup ganda, label berubah, virtualisasi daftar, atau penanda kirim yang berbeda bisa memerlukan pemeriksaan langsung. Jika tujuan sulit ditemukan, buka chat yang benar secara manual sebelum mencoba lagi.
 
 ### Pengujian 0.6.0

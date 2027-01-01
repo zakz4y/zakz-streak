@@ -24,7 +24,7 @@ internal fun ViewportControls(viewport: MessageViewport) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT) {
                 Text(if (unlocked) "Dua jari untuk zoom dan geser · Satu jari untuk gulir"
-                    else "Posisi dan zoom terkunci · Gulir satu jari tetap aktif",
+                    else "Tampilan dan kolom pesan terkunci · Gulir tetap aktif",
                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp, start = 12.dp, end = 12.dp))
             }

@@ -142,7 +142,8 @@ internal class ScanPage private constructor(
             val url = web.url.orEmpty()
             if (TikTokSite.isLoginPage(url)) throw PageUnavailable("Masuk ke TikTok lalu buka Pesan.")
             val script = withContext(Dispatchers.IO) {
-                web.context.assets.open("scan.js").bufferedReader().use { it.readText() }
+                fun read(name: String) = web.context.assets.open(name).bufferedReader().use { it.readText() }
+                "((cmd, index) => ${read("scan.js")}\n(cmd, index, ${read("composer.js")}))"
             }
             return ScanPage(web, script) {
                 ready() && web.isAttachedToWindow && TikTokSite.sameScanPage(url, web.url.orEmpty())
