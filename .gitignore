@@ -9,3 +9,5 @@ local.properties
 *.apk
 
 .android-sdk/
+
+*.apk.sha256

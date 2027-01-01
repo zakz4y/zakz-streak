@@ -90,7 +90,7 @@ private fun HomeScreen(desktop: Boolean, onDesktopChange: (Boolean) -> Unit, onO
         FlameArtwork()
         Text("Zakz Streak", fontWeight = FontWeight.ExtraBold, fontSize = 36.sp, letterSpacing = (-1).sp)
         Text(
-            "Buka pesan, lalu pilih ⋮ → Pindai teman.",
+            "Pindai teman, lalu pilih penerima dan chat sumber.",
             color = colors.onSurfaceVariant,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 8.dp, bottom = 32.dp),
@@ -134,7 +134,7 @@ private fun HomeScreen(desktop: Boolean, onDesktopChange: (Boolean) -> Unit, onO
             Text("Masuk ke TikTok", color = colors.onSurface, fontSize = 16.sp)
         }
         TextButton(onClick = onFriends, modifier = wide.padding(top = 8.dp)) {
-            Text("Daftar teman", fontWeight = FontWeight.SemiBold)
+            Text("Kelola penerima", fontWeight = FontWeight.SemiBold)
         }
         Row(
             Modifier.padding(top = 10.dp),

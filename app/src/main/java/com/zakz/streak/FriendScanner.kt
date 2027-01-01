@@ -9,6 +9,7 @@ internal data class ScanResult(
     val friends: List<Friend>,
     val note: String,
     val skipped: Boolean,
+    val compareInbox: Boolean = false,
 )
 
 private typealias Progress = (Int, String) -> Unit
@@ -96,7 +97,7 @@ internal class FriendScanner(private val web: WebView, limit: Int) {
             checked < batch.limit -> "$checked chat diperiksa. Baris berikutnya belum termuat atau daftar sudah berakhir."
             else -> "$checked chat teratas diperiksa."
         }
-        return result(note)
+        return result(note).copy(compareInbox = checked > 0 && missingHeaders < 2 && !skipped && batch.size > 0)
     }
 
     // Lists with profile metadata can still be scanned without opening anything.

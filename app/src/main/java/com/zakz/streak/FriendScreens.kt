@@ -1,7 +1,6 @@
 package com.zakz.streak
 
 import android.webkit.WebView
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -13,9 +12,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -36,8 +32,8 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.*
 
 @Composable
-private fun FriendRow(friend: Friend) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+internal fun FriendRow(friend: Friend, modifier: Modifier = Modifier, end: @Composable () -> Unit = {}) {
+    Row(modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
         val placeholder = if (friend.isGroup) colors.primary.copy(alpha = 0.14f) else colors.surfaceVariant
         Box(Modifier.size(42.dp).clip(CircleShape).background(placeholder),
             contentAlignment = Alignment.Center) {
@@ -50,58 +46,19 @@ private fun FriendRow(friend: Friend) {
                 AsyncImage(it, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
             }
         }
-        Column(Modifier.padding(start = 12.dp)) {
+        Column(Modifier.weight(1f).padding(start = 12.dp, end = 6.dp)) {
             if (friend.displayName.isNotBlank()) {
                 Text(friend.displayName, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text(if (friend.isGroup) "Grup" else "@${friend.username}", color = colors.primary,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
-@Composable
-internal fun FriendsScreen(back: () -> Unit, scan: () -> Unit) {
-    val context = LocalContext.current
-    val dao = remember { FriendsDb.dao(context) }
-    val rows by remember { dao.observe() }.collectAsStateWithLifecycle(emptyList())
-    val scope = rememberCoroutineScope()
-    var clear by remember { mutableStateOf(false) }
-    BackHandler(onBack = back)
-    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali") }
-            Text("Teman", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
-            if (rows.isNotEmpty()) TextButton(onClick = { clear = true }) { Text("Hapus semua") }
-        }
-        Text("${rows.counts()} tersimpan", color = colors.onSurfaceVariant)
-        if (rows.isEmpty()) {
-            Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center) {
-                Icon(Icons.Default.Person, null, Modifier.size(46.dp), tint = colors.primary)
-                Spacer(Modifier.height(12.dp))
-                Text("Belum ada teman tersimpan", style = MaterialTheme.typography.titleLarge)
-                Spacer(Modifier.height(8.dp))
-                Text("Buka pesan atau daftar teman di TikTok. Ketuk ⋮ lalu pilih Pindai teman.",
-                    color = colors.onSurfaceVariant)
-            }
-        } else {
-            LazyColumn(Modifier.weight(1f).padding(vertical = 12.dp)) {
-                items(rows, key = { it.key }) { FriendRow(it) }
+            if (!friend.canChoose) {
+                Text(if (friend.missing) "Tidak terlihat saat pindai" else "Identitas tidak valid",
+                    style = MaterialTheme.typography.bodySmall, color = colors.error)
             }
         }
-        Button(onClick = scan, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-            Text("Buka pesan untuk memindai")
-        }
+        end()
     }
-    if (clear) AlertDialog(
-        onDismissRequest = { clear = false },
-        title = { Text("Hapus daftar lokal?") },
-        text = { Text("Daftar tersimpan akan dihapus. Akun dan percakapan di TikTok tidak berubah.") },
-        confirmButton = {
-            TextButton(onClick = { scope.launch { dao.clear(); clear = false } }) { Text("Hapus") }
-        },
-        dismissButton = { TextButton(onClick = { clear = false }) { Text("Batal") } }
-    )
 }
 
 @Composable
@@ -124,6 +81,11 @@ internal fun ScanDialog(web: WebView, current: () -> Boolean, close: () -> Unit)
     }
     val target = limit.toIntOrNull()?.takeIf { it in 1..MAX_FRIENDS }
     val preview = result
+    val dao = remember { FriendsDb.dao(context) }
+    val saved by remember { dao.observe() }.collectAsStateWithLifecycle(emptyList())
+    val unmatched = remember(preview, saved) {
+        if (preview == null) emptyList() else RecipientSelection(saved).unmatched(preview.friends)
+    }
     fun start() {
         val scan = FriendScanner(web, target ?: return)
         progress = 0
@@ -149,7 +111,7 @@ internal fun ScanDialog(web: WebView, current: () -> Boolean, close: () -> Unit)
         saving = true
         scope.launch {
             try {
-                FriendsDb.dao(context).save(rows, replace)
+                dao.save(rows, replace, compareInbox = preview?.compareInbox == true)
                 android.widget.Toast.makeText(context, "${rows.counts()} disimpan", android.widget.Toast.LENGTH_SHORT).show()
                 close()
             } catch (cancel: CancellationException) {
@@ -176,6 +138,22 @@ internal fun ScanDialog(web: WebView, current: () -> Boolean, close: () -> Unit)
                     }
                     preview != null -> {
                         Text(preview.note)
+                        if (unmatched.isNotEmpty()) {
+                            val count = unmatched.size
+                            Text("$count penerima tidak ditemukan dalam hasil ini. Batas pindai bisa memengaruhi hasil.",
+                                style = MaterialTheme.typography.bodyMedium, color = colors.primary)
+                            Text(unmatched.take(4).joinToString { it.identity } +
+                                if (count > 4) " dan ${count - 4} lainnya" else "",
+                                style = MaterialTheme.typography.bodySmall)
+                            if (unmatched.any { it.isSource }) {
+                                Text("Chat sumber tidak ditemukan.", color = colors.error)
+                            }
+                            if (replace) {
+                                Text("Mengganti daftar akan menghapus $count pilihan tersebut.", color = colors.error)
+                            } else if (preview.compareInbox) {
+                                Text("Pilihan tetap disimpan dan ditandai untuk diperiksa.", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
                         if (preview.friends.isEmpty() || preview.skipped) {
                             OutlinedButton(onClick = { diagnosing = true }, enabled = !saving,
                                 modifier = Modifier.fillMaxWidth()) { Text("Diagnostik DOM") }

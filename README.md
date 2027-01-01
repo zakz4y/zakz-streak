@@ -1,15 +1,43 @@
-# Zakz Streak · 0.3.5
+# Zakz Streak · 0.4.0
+
+[Unduh APK Android 0.4.0](https://github.com/zakz4y/zakz-streak/releases/download/v0.4.0/Zakz-Streak-0.4.0-debug.apk) · [Catatan rilis dan SHA-256](https://github.com/zakz4y/zakz-streak/releases/tag/v0.4.0)
+
+Pasang APK debug di atas 0.3.5. Kontak yang sudah disimpan tetap ada. Semua kontak awalnya tidak dicentang. Versi ini mengelola pilihan secara lokal dan belum mengirim atau meneruskan pesan.
+
+## Batch 4 · Kelola penerima
+
+1. Buka **Kelola penerima**. Jika daftar kosong, buka Pesan dan ikuti langkah **Pindai teman** di bawah.
+2. Cari nama, @username, atau nama grup. Centang kontak satu per satu atau gunakan **Pilih semua**. Saat pencarian atau filter aktif, **Pilih hasil** dan **Batal pilih** hanya berlaku untuk hasil di layar. Pilihan tersimpan otomatis.
+3. Ketuk **Chat sumber** untuk memilih salah satu penerima. Bintang menandai sumber. Sumber dihitung satu kali dan otomatis dilepas jika kontak itu tidak lagi dicentang.
+4. Buka **Tinjau** untuk memeriksa daftar penerima dan sumber. Periksa nama grup secara manual, terutama jika ada dua grup dengan nama sama.
+5. Untuk mengecek ulang, pilih **Pindai ulang → ⋮ → Pindai teman**. Tinjau peringatan sebelum menyimpan. Memilih **Ganti seluruh daftar lokal** menghapus semua kontak yang tidak ada dalam hasil beserta pilihannya.
+
+### Pratinjau dengan kontak contoh
+
+| Pilihan dan sumber | Cari nama | Tinjau penerima |
+| --- | --- | --- |
+| ![Daftar penerima](docs/penerima-0.4.0.png) | ![Pencarian dua akun dengan nama sama](docs/pencarian-0.4.0.png) | ![Ringkasan pilihan](docs/tinjau-0.4.0.png) |
+
+### Jika kontak tidak ditemukan
+
+Pencocokan akun memakai @username. Perubahan nama tampilan tidak memindahkan pilihan ke akun lain. Pencocokan grup memakai nama yang disimpan. Perubahan username atau nama grup bisa menghasilkan kontak baru yang belum dicentang.
+
+Setelah pemindaian inbox lengkap dalam batas yang dipilih disimpan, tab **Periksa** menampilkan kontak yang tidak terdeteksi. Ini hanya berlaku untuk chat yang dipindai. Kontak di luar batas itu mungkin masih ada di TikTok. Perbesar batas dan ulangi pemindaian. Kontak yang ditemukan lagi otomatis lepas dari tanda periksa. Pemindaian yang dihentikan, gagal, atau melewatkan identitas tidak menandai kontak lain sebagai hilang.
+
+Data lokal dipakai bersama di perangkat. Pastikan akun TikTok yang aktif benar. Untuk menghapus daftar dan semua pilihan dari perangkat, pilih **Kelola penerima → ⋮ → Hapus semua kontak**. Tindakan ini tidak menghapus percakapan TikTok.
+
+### Pengujian 0.4.0
+
+Sebanyak 26 tes unit dan 17 tes perangkat lulus pada pengujian versi ini. Android Lint tidak menemukan error dan memberi tujuh saran pembaruan dependensi. Di emulator Android 15, pembaruan dari 0.3.5 mempertahankan daftar contoh. Pengujian antarmuka mencakup pemilihan massal, pencarian dua akun bernama sama, penetapan sumber, dan pembukaan ulang setelah proses dihentikan. Pengujian ini tidak memakai akun TikTok asli.
 
 ## Batch 3 · Pindai teman
-
-Pasang [APK debug 0.3.5](dist/Zakz-Streak-0.3.5-debug.apk) langsung di atas 0.3.4. Batch ini hanya memindai dan menyimpan kontak. Aplikasi tidak mengirim pesan.
 
 1. Aktifkan **Mode desktop** dan pilih **Buka pesan**. Masuk terlebih dahulu jika diperlukan. Tunggu sampai daftar percakapan terlihat di kiri.
 2. Pilih **⋮ → Pindai teman** di bilah atas Zakz Streak. Akhiri uji latar belakang terlebih dahulu jika masih berjalan.
 3. Pilih **10**, **20**, **30**, **40** atau **50**. Angka awalnya 10. Untuk jumlah lain, isi kolom dengan angka **1–100**.
 4. Ketuk **Pindai**. Di inbox, aplikasi membuka chat satu per satu mulai dari atas. **Chat yang dibuka bisa ditandai sudah dibaca.** Biarkan aplikasi tetap di layar. Ketuk **Berhenti** untuk meninjau hasil sementara.
 5. Periksa @username akun dan nama yang berlabel **Grup**. **Simpan** menambahkan kontak baru dan memperbarui yang sudah ada. Centang **Ganti seluruh daftar lokal** hanya jika ingin membuang kontak lama yang tidak ada dalam pratinjau. Hasil kosong tidak dapat mengganti daftar.
-6. Tutup WebView lewat **×**, lalu buka **Daftar teman** untuk melihat hasil. **Hapus semua** menghapus daftar lokal setelah dikonfirmasi.
+6. Tutup WebView lewat **×**, lalu buka **Kelola penerima** untuk melihat hasilnya.
 
 ### Akun dan grup
 
@@ -87,7 +115,7 @@ Jalankan `./gradlew testDebugUnitTest lintDebug assembleDebug`. Dengan emulator 
 
 ## Batch 2 · Uji latar belakang
 
-Pasang [APK debug 0.2.0](dist/Zakz-Streak-0.2.0-debug.apk) sebagai pembaruan 0.1.1. Versi 0.2.0 mengukur respons JavaScript pada WebView TikTok yang sedang terbuka.
+Sejak versi 0.2.0, aplikasi mengukur respons JavaScript pada WebView TikTok yang sedang terbuka.
 
 1. Pilih **Buka pesan**. Setelah halaman tampil, ketuk **▶** di kanan atas lalu **Start**. Di Android 13 ke atas, izinkan notifikasi untuk melihat kontrol saat berpindah aplikasi. Jika ditolak, kontrol tetap tersedia di panel.
 2. Tekan Home dan buka aplikasi lain selama sekitar 20 detik. Matikan layar selama 15 detik, nyalakan lagi dan biarkan layar kunci terlihat sejenak. Kembali ke Zakz Streak melalui daftar aplikasi terbaru.

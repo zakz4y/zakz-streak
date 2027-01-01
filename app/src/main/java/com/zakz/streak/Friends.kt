@@ -2,6 +2,8 @@ package com.zakz.streak
 
 import android.content.Context
 import androidx.room.*
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import java.net.URI
 import kotlinx.coroutines.flow.Flow
 
@@ -11,6 +13,9 @@ internal data class Friend(
     @PrimaryKey @ColumnInfo(name = "username") val key: String,
     val displayName: String = "",
     val photo: String? = null,
+    @ColumnInfo(defaultValue = "0") val selected: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val isSource: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val missing: Boolean = false,
 ) {
     val isGroup get() = key.startsWith(GROUP_PREFIX)
     val username get() = if (isGroup) null else key
@@ -33,6 +38,28 @@ internal abstract class FriendsDao {
     @Query("SELECT * FROM friends ORDER BY username")
     abstract fun observe(): Flow<List<Friend>>
 
+    @Query("SELECT * FROM friends")
+    protected abstract suspend fun stored(): List<Friend>
+
+    @Query("UPDATE friends SET selected = :value, isSource = CASE WHEN :value THEN isSource ELSE 0 END WHERE username IN (:keys)")
+    protected abstract suspend fun updateSelection(keys: List<String>, value: Boolean)
+
+    @Transaction
+    open suspend fun select(keys: List<String>, value: Boolean) {
+        val requested = keys.toSet()
+        val eligible = stored().filter { it.key in requested && (!value || it.canChoose) }
+        for (part in eligible.chunked(500)) updateSelection(part.map { it.key }, value)
+    }
+
+    @Query("UPDATE friends SET isSource = CASE WHEN username = :key THEN 1 ELSE 0 END")
+    protected abstract suspend fun setSource(key: String?)
+
+    @Transaction
+    open suspend fun chooseSource(key: String?) {
+        require(key == null || stored().any { it.key == key && it.selected && it.canChoose })
+        setSource(key)
+    }
+
     @Query("DELETE FROM friends")
     abstract suspend fun clear()
 
@@ -40,24 +67,32 @@ internal abstract class FriendsDao {
     protected abstract suspend fun upsert(rows: List<Friend>)
 
     @Transaction
-    open suspend fun save(rows: List<Friend>, replace: Boolean) {
-        require(rows.isNotEmpty())
+    open suspend fun save(rows: List<Friend>, replace: Boolean, compareInbox: Boolean = false) {
+        val updates = mergeScan(stored(), rows, replace, compareInbox)
         if (replace) clear()
-        upsert(rows)
+        upsert(updates)
     }
 }
 
-@Database(entities = [Friend::class], version = 1)
+@Database(entities = [Friend::class], version = 2)
 internal abstract class FriendsDb : RoomDatabase() {
     abstract fun friends(): FriendsDao
 
     companion object {
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                for (column in listOf("selected", "isSource", "missing")) {
+                    db.execSQL("ALTER TABLE friends ADD COLUMN $column INTEGER NOT NULL DEFAULT 0")
+                }
+            }
+        }
+
         private var instance: FriendsDb? = null
 
         @Synchronized fun dao(context: Context): FriendsDao {
             val db = instance ?: Room.databaseBuilder(
                 context.applicationContext, FriendsDb::class.java, "friends.db"
-            ).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2).build().also { instance = it }
             return db.friends()
         }
     }
@@ -73,7 +108,7 @@ internal class FriendBatch(val limit: Int) {
 
     fun accept(username: String, name: String, photo: String): Boolean {
         val key = username.trim().removePrefix("@").lowercase()
-        if (!handle.matches(key) || key.endsWith('.')) return false
+        if (!key.isUsername()) return false
         return store(key, name.replace(unsafe, "").trim().take(80), photo)
     }
 
@@ -93,7 +128,6 @@ internal class FriendBatch(val limit: Int) {
     }
 
     private companion object {
-        val handle = Regex("[a-z0-9._]{1,24}")
         val spaces = Regex("\\s+")
         val unsafe = Regex("[\\p{Cc}\\u202a-\\u202e\\u2066-\\u2069]")
         fun safePhoto(url: String): String? {
