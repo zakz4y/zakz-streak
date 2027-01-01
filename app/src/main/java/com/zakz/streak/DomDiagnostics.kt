@@ -10,7 +10,7 @@ internal data class DomReport(
     val metrics: List<Pair<String, String>>,
 ) {
     fun asText() = buildString {
-        appendLine("Zakz Streak 0.6.2 · Diagnostik DOM")
+        appendLine("Zakz Streak 0.6.3 · Diagnostik DOM")
         appendLine(summary)
         metrics.forEach { (label, value) -> appendLine("$label · $value") }
     }.trimEnd()
@@ -62,10 +62,19 @@ private fun domReport(
     val unique = data.optBoolean("unique")
     val ambiguous = data.optBoolean("ambiguous")
     val candidates = count("candidates")
+    val sidebar = when {
+        count("sidebarRows") == 0 -> "Belum dimuat"
+        data.optBoolean("sidebarBlank") -> "Posisi baris tidak sesuai"
+        count("sidebarHit") == 0 -> "Baris tertutup"
+        data.optBoolean("sidebarScroll") -> "Bisa digulir"
+        else -> "Baris terlihat"
+    }
     val (summary, hint) = when {
         ambiguous -> "Identitas belum pasti" to "Ada beberapa header atau username. Pastikan hanya satu percakapan aktif."
         chosen && unique -> "Username terdeteksi" to when {
-            count("sidebarRows") == 0 -> "Sidebar belum terbaca. Coba matikan Kunci gulir halaman luar di menu halaman."
+            count("sidebarRows") == 0 -> "Baris chat belum dimuat. Tunggu daftar muncul sebelum melanjutkan."
+            data.optBoolean("sidebarBlank") -> "Daftar sudah dimuat tetapi ada ruang kosong. Pilih Pulihkan tampilan lalu periksa kembali."
+            count("sidebarHit") == 0 -> "Baris chat tertutup. Periksa apakah ada jendela di atas daftar."
             !data.optBoolean("editable") -> "Editor belum siap. Pastikan kotak pesan sudah tampil."
             count("sendButtons") > 1 -> "Ada beberapa kandidat kirim. Aplikasi tidak akan memilih secara acak."
             count("sendButtons") == 1 && !data.optBoolean("sendEnabled") -> "Tombol kirim nonaktif. Periksa izin pesan atau pembatasan TikTok."
@@ -98,11 +107,11 @@ private fun domReport(
     return DomReport(summary, hint, listOf(
         "Ukuran halaman" to "${count("layout")} × ${count("layoutHeight")} px",
         "Gulir luar" to if (data.optBoolean("outerLocked")) "Terkunci" else "Bebas",
-        "Sidebar" to when {
-            count("sidebarRows") == 0 -> "Baris tidak terdeteksi"
-            data.optBoolean("sidebarScroll") -> "Bisa digulir"
-            else -> "Gulir belum terdeteksi"
-        },
+        "Sidebar" to sidebar,
+        "Dimuat / di layar" to "${count("sidebarRows")} / ${count("sidebarVisible")}",
+        "Baris tidak tertutup" to count("sidebarHit").toString(),
+        "Gulir / tinggi daftar" to "${count("sidebarY")} / ${count("sidebarHeight")} px",
+        "Ruang kosong atas" to "${count("sidebarGap")} px",
         "Kolom pesan" to control("fields", "editable"),
         "Tombol kirim" to control("sendButtons", "sendEnabled"),
         "Kandidat / ikon" to "${count("sendButtons")} / ${count("icons")}",

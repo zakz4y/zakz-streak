@@ -1,10 +1,20 @@
-# Zakz Streak · 0.6.2
+# Zakz Streak · 0.6.3
 
-[Unduh APK Android 0.6.2](https://github.com/zakz4y/zakz-streak/releases/download/v0.6.2/Zakz-Streak-0.6.2-debug.apk) · [Catatan rilis dan SHA-256](https://github.com/zakz4y/zakz-streak/releases/tag/v0.6.2)
+[Unduh APK Android 0.6.3](https://github.com/zakz4y/zakz-streak/releases/download/v0.6.3/Zakz-Streak-0.6.3-debug.apk) · [Catatan rilis dan SHA-256](https://github.com/zakz4y/zakz-streak/releases/tag/v0.6.3)
 
-## Perbaikan tombol kirim dan keyboard
+## Antrean dan sidebar di 0.6.3
 
-Pasang **Zakz-Streak-0.6.2-debug.apk** di atas 0.6.1. Status antrean sebelumnya tetap tersimpan. Jika ada pesan berstatus **Perlu diperiksa**, periksa chat di TikTok sebelum memilih **Sudah terkirim** atau **Coba lagi**. Pembaruan tidak mengirim ulang apa pun.
+Pasang **Zakz-Streak-0.6.3-debug.apk** langsung di atas 0.6.2. Status antrean yang lama tetap tersimpan. Untuk pesan lama yang masih **Perlu diperiksa**, pastikan dulu chat dan penerimanya benar. Kalau pesan sudah terkirim, pilih **Sudah terkirim**. Pilih **Coba lagi** hanya jika pesan belum terkirim.
+
+- **Antrean** memeriksa pesan keluar baru setelah satu kali klik. Jika penanda kirim eksplisit tidak tersedia, aplikasi mencocokkan penerima, teks, posisi pesan baru di riwayat, arah kiriman dan kolom yang sudah kosong. Pesan harus stabil selama empat pemeriksaan berturut-turut. Status **Terkirim · terlihat di chat** berarti aplikasi melihat kiriman di halaman. TikTok masih bisa melaporkan kegagalan belakangan. Status ini tidak menjamin pesan diterima atau dibaca.
+- **Sidebar** tetap di posisi semula saat kontak sudah terlihat. Jika perlu, aplikasi menggulir maksimal 280 piksel CSS per langkah dengan jeda 350 ms, lalu mencari ulang kontak. Setelah berpindah, aplikasi menunggu daftar dan identitas chat stabil. Ukuran desktop tetap **1280 × 1280** dengan pengaturan zoom dan kunci yang sama.
+- Jika daftar tampak kosong, aplikasi meminta halaman memperbarui baris di posisi yang sama. Jika masih bermasalah, jeda antrean dan buka **⋮ → Diagnostik DOM**. Perhatikan **Dimuat / di layar**, **Baris tidak tertutup**, dan **Ruang kosong atas**. Angka tersebut menunjukkan susunan elemen halaman. WebView masih bisa gagal menggambar elemen yang terdeteksi. Pilih **Salin laporan** sebelum mencoba **⋮ → Pulihkan tampilan**.
+
+### Pengujian 0.6.3
+
+Seluruh 33 tes unit dan 43 tes perangkat lulus di lingkungan uji. APK dipasang di atas 0.6.2 pada emulator Android 15 dengan enam kontak tiruan. Skrip dari APK juga lulus 110 pemeriksaan di Chromium offline, termasuk perubahan urutan kontak, pesan lama yang muncul kembali, dan penanda gagal yang terlambat. Pengujian menggunakan halaman lokal tanpa mengirim pesan sungguhan. Perilaku TikTok langsung di POCO dengan HyperOS belum diverifikasi.
+
+## Perbaikan tombol kirim dan keyboard di 0.6.2
 
 - Pencarian tombol mencakup label seperti “Send a message”, penanda kirim pada ikon, dan tombol di samping kotak pesan. Ikon dan tombol induknya dihitung satu kali. Aplikasi mengabaikan ikon tersembunyi dan tidak memilih sembarang ikon seperti emoji atau gambar.
 - Jika tombol lambat muncul, aplikasi memeriksa ulang hingga 12 kali dengan jeda 200 milidetik. Antrean dijeda jika tombol tidak ditemukan, nonaktif, atau ada beberapa kandidat. Setiap keadaan punya keterangan sendiri. Aplikasi tidak menekan Enter atau mengirim ulang saat hasil pengiriman belum jelas.
@@ -59,7 +69,7 @@ Sejak 0.6.0, aplikasi mengganti forward dengan pengiriman per chat di WebView de
 | `pending` | Menunggu giliran. Aplikasi memeriksa identitas, izin, draf dan tombol. |
 | `needs_retry` | Status pengaman yang disimpan sebelum klik kirim. Tetap tertahan bila hasil belum jelas, halaman berubah, muncul CAPTCHA, pembatasan atau kesalahan DOM. |
 | `failed` | TikTok melaporkan kegagalan. Sama seperti `needs_retry`, status ini menghentikan antrean sampai pengguna memilih `pending` atau `sent` secara manual. |
-| `sent` | Ada penanda terkirim pada pesan keluar baru dengan teks yang cocok, atau pengguna sudah mengonfirmasinya. Tidak dikirim ulang dalam antrean yang sama. Status ini tidak membuktikan pesan dibaca. |
+| `sent` | Ada penanda terkirim, pesan keluar baru terdeteksi stabil di chat, atau pengguna mengonfirmasi secara manual. Lihat **Log status** untuk mengetahui alasannya. Tidak dikirim ulang dalam antrean yang sama. |
 
 Satu antrean, teks, identitas penerima dan 300 peristiwa terakhir disimpan di penyimpanan privat aplikasi. Log mencatat waktu, tujuan dan status. Aplikasi tidak mengunggah log. Antrean lokal tidak terikat ke akun TikTok yang sedang login. Jika pengirim atau pilihan berubah, periksa kembali sebelum melanjutkan.
 
@@ -72,7 +82,7 @@ Buka **Antrean pesan → Pengaturan latar belakang · HyperOS** untuk melihat mo
 - [QueueService](app/src/main/java/com/zakz/streak/QueueService.kt) menjalankan satu sesi dari layar aktif menggunakan [foreground service jenis specialUse](https://developer.android.com/develop/background-work/services/fgs/service-types#special-use) dengan notifikasi. Tidak ada restart otomatis. [TikTokBrowser](app/src/main/java/com/zakz/streak/TikTokBrowser.kt) mempertahankan WebView yang sama selama sesi. Reload, HTTP 429 dari TikTok, halaman ditutup, atau renderer hilang menghentikan sesi. Jika proses dimatikan total, status terakhir yang sudah disimpan tetap berlaku.
 - [viewport.js](app/src/main/assets/viewport.js) membatasi gulir luar di halaman Pesan tanpa mengubah tinggi elemen dalam. [MessageViewport](app/src/main/java/com/zakz/streak/MessageViewport.kt) mengukur WebView desktop sebagai persegi dan menangani gerakan dua jari. [ViewportControls](app/src/main/java/com/zakz/streak/ViewportControls.kt) menyediakan tombol Android di luar area web.
 - [QueueRunner](app/src/main/java/com/zakz/streak/QueueRunner.kt) mengatur jeda dan penyimpanan [status](app/src/main/java/com/zakz/streak/Delivery.kt). [DeliveryBridge](app/src/main/java/com/zakz/streak/DeliveryBridge.kt) menjalankan [delivery.js](app/src/main/assets/delivery.js) untuk menemukan baris, memastikan header lewat [scan.js](app/src/main/assets/scan.js), mengisi editor yang kosong dan memeriksa hasil. Aplikasi membandingkan teks dengan elemen pesan baru di halaman. Hasil JavaScript yang dikembalikan ke antrean berupa kode status.
-- [composer.js](app/src/main/assets/composer.js) memeriksa kontrol editor yang sama untuk pengiriman dan diagnostik. [viewport.js](app/src/main/assets/viewport.js) memisahkan penguncian sentuhan dari guliran luar. Pemulihan hanya mengatur ulang posisi gulir halaman luar.
+- [composer.js](app/src/main/assets/composer.js) memeriksa kontrol editor yang sama untuk pengiriman dan diagnostik. [receipt.js](app/src/main/assets/receipt.js) membandingkan elemen riwayat sebelum dan sesudah klik. Penanda pesan dan isi halaman tetap di WebView. Android menerima kode hasil. [viewport.js](app/src/main/assets/viewport.js) memisahkan penguncian sentuhan dari guliran luar.
 - Nama tampilan hanya membantu menemukan chat pribadi. Pengiriman membutuhkan kecocokan @username di header. Grup perlu nama dan penanda grup. Nama grup ganda, label berubah, virtualisasi daftar, atau penanda kirim yang berbeda bisa memerlukan pemeriksaan langsung. Jika tujuan sulit ditemukan, buka chat yang benar secara manual sebelum mencoba lagi.
 
 ### Pengujian 0.6.0

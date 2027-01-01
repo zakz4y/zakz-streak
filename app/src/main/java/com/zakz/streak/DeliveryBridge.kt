@@ -17,7 +17,8 @@ internal class DeliveryBridge private constructor(
                 throw PageUnavailable("Masuk ke TikTok dan buka halaman Pesan.")
             val script = withContext(Dispatchers.IO) {
                 fun read(name: String) = web.context.assets.open(name).bufferedReader().use { it.readText() }
-                "((request) => ${read("delivery.js")}\n(request, () => (\n${read("scan.js")}\n('deliveryHeader', -1)), ${read("composer.js")}))"
+                "((request) => ${read("delivery.js")}\n(request, ${read("scan.js")}, " +
+                    "${read("composer.js")}, ${read("receipt.js")}))"
             }
             return DeliveryBridge(web, script) {
                 ready() && web.isAttachedToWindow && TikTokSite.sameScanPage(origin, web.url.orEmpty())
@@ -38,14 +39,14 @@ internal class DeliveryBridge private constructor(
         if (!ready()) throw PageUnavailable("Halaman berubah. Periksa chat.")
         val code = runCatching { JSONObject(raw).getString("code") }.getOrNull()
         val note = when (code) {
-            "ready", "opened", "scroll", "target", "staged", "clicked", "waiting", "sent" -> return code
+            "ready", "opened", "scroll", "loading", "end", "target", "staged", "clicked",
+            "sent", "outgoing", "noNew", "unclear", "pending", "observing" -> return code
             "captcha" -> "TikTok meminta verifikasi. Selesaikan di TikTok."
             "limit" -> "Batas pengiriman TikTok. Tunggu sampai pembatasan berakhir."
             "failed" -> "TikTok melaporkan kegagalan kirim."
             "overlay" -> "Tutup dialog TikTok sebelum melanjutkan."
             "editor" -> "Kolom pesan tidak dikenali. Periksa izin dan tampilan chat."
             "draft" -> "Ada draf lain di TikTok. Draf tidak ditimpa."
-            "missing" -> "Kontak belum ditemukan. Buka chat yang sesuai secara manual."
             "ambiguous" -> "Nama ganda. Buka sendiri chat yang sesuai."
             "noButton" -> "Tombol kirim belum ditemukan. Buka Diagnostik DOM saat draf terlihat."
             "multipleButtons" -> "Ada beberapa kandidat tombol kirim. Periksa Diagnostik DOM."
@@ -57,24 +58,43 @@ internal class DeliveryBridge private constructor(
             transient = code in setOf("editor", "noButton", "multipleButtons", "disabled"))
     }
 
+    private fun repaint() {
+        web.postVisualStateCallback(0L, object : WebView.VisualStateCallback() {
+            override fun onComplete(requestId: Long) {
+                if (ready()) web.postInvalidateOnAnimation()
+            }
+        })
+    }
+
     suspend fun prepare(row: Destination, text: String, gate: suspend () -> Unit) {
         var located = false
-        for (i in 0..30) {
+        var waits = 0
+        // Allow a bounded search in both directions with smaller scroll steps.
+        for (i in 0..64) {
             gate()
             when (run("locate", row, text, i == 0)) {
-                "scroll" -> delay(350)
-                "ready", "opened" -> { located = true; break }
+                "scroll" -> { waits = 0; delay(350) }
+                "loading", "end" -> {
+                    if (++waits >= 6) break
+                    if (waits == 1) repaint()
+                    delay(350)
+                }
+                "ready", "opened" -> { located = true; repaint(); break }
                 else -> throw PageUnavailable()
             }
         }
         if (!located) throw RejectedAction("Kontak belum termuat. Buka chat secara manual.")
         var hits = 0
+        var loading = false
         for (i in 1..18) {
             delay(200)
             gate()
-            hits = if (run("check", row, text) == "ready") hits + 1 else 0
+            val check = run("check", row, text)
+            loading = check == "loading"
+            hits = if (check == "ready") hits + 1 else 0
             if (hits >= (if (row.group) 5 else 2)) break
         }
+        if (loading) throw RejectedAction("Daftar chat belum stabil. Gunakan Pulihkan tampilan dan periksa chat.")
         if (hits < (if (row.group) 5 else 2)) throw RejectedAction("Identitas chat tidak dapat dipastikan.")
         // Wait for React to mount the editor and replace the idle icon. Never
         // repeat a successful paste or retry submission on a missing receipt.
@@ -95,18 +115,28 @@ internal class DeliveryBridge private constructor(
         waitFor("verify", "ready")
     }
 
-    suspend fun submit(row: Destination, text: String) {
+    suspend fun submit(row: Destination, text: String): String {
         if (run("commit", row, text) != "clicked") throw RejectedAction("Tujuan berubah sebelum kirim.")
+        repaint()
+        var proof = ""
         // Once submitted, finish reading the result even if the user requests a pause.
         repeat(16) {
             delay(500)
-            when (run("receipt", row, text)) {
-                "sent" -> return
-                "waiting" -> Unit
+            proof = run("receipt", row, text)
+            when (proof) {
+                "sent" -> return "Tanda kirim terdeteksi"
+                "outgoing" -> return OUTGOING_NOTE
+                "observing", "noNew", "pending", "unclear" -> Unit
                 else -> throw RejectedAction("Chat berubah setelah kirim. Periksa hasilnya.")
             }
         }
-        throw RejectedAction("Belum ada tanda terkirim yang jelas. Periksa chat sebelum mencoba lagi.")
+        val reason = when (proof) {
+            "pending" -> "TikTok masih memproses pesan."
+            "noNew" -> "Pesan baru belum terbaca di halaman."
+            "observing" -> "Tampilan pesan baru belum stabil."
+            else -> "Pesan baru belum bisa dipastikan sebagai kirimanmu."
+        }
+        throw RejectedAction("$reason Periksa chat sebelum mencoba lagi.")
     }
 }
 

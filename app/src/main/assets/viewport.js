@@ -31,6 +31,12 @@
     `;
     const inputs = ['pointerdown','touchstart','mousedown','click','dblclick','contextmenu','keydown'];
     let protect = false;
+    // Focusing the web editor may pan an overflow-hidden page even without
+    // showing the Android keyboard. Ignore scrolls of the list and history.
+    function keepOrigin(event) {
+        if (!protect || !root.hasAttribute('data-zakz-lock') || !inbox()) return;
+        if (event.target === document || event.target === document.body || event.target === root) reset(false);
+    }
     function guard(event) {
         // An explicit, pre-verified queue action is independent of human taps.
         if (!protect || !event.isTrusted || !inbox() || !sensitive(event.target)) return;
@@ -60,6 +66,7 @@
     }
     function dispose() {
         update(false, false);
+        window.removeEventListener('scroll', keepOrigin, true);
         window.removeEventListener('popstate', checkRoute);
         for (const type of inputs) window.removeEventListener(type, guard, true);
         delete window[key];
@@ -67,6 +74,7 @@
     function checkRoute() { if (!inbox()) dispose(); }
     const observer = new MutationObserver(apply);
     window[key] = {dispose, update};
+    window.addEventListener('scroll', keepOrigin, {capture:true, passive:true});
     for (const type of inputs) window.addEventListener(type, guard, {capture:true, passive:false});
     window.addEventListener('popstate', checkRoute);
     update(outer, touch);

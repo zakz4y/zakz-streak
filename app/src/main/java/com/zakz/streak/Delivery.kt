@@ -7,6 +7,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.random.Random
 
+internal const val OUTGOING_NOTE = "Pesan keluar terlihat di chat"
+
 internal enum class Outcome(val label: String) {
     PENDING("Menunggu"), SENT("Terkirim"), FAILED("Gagal"), NEEDS_RETRY("Perlu diperiksa")
 }

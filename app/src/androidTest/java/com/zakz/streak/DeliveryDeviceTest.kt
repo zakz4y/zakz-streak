@@ -103,6 +103,100 @@ class DeliveryDeviceTest {
         assertEquals("1", web.js("sends"))
     }
 
+    @Test fun shortMessageWithoutStatusAndWithTimestampAdvancesOnce() = fixture { web, store, bridge ->
+        web.js("""
+            historyList.className='css-example-DivMessageContent';
+            historyList.parentElement.className='DivMessageContent';
+            historyList.innerHTML='<div data-e2e="message-item" data-is-self="true">p</div>';
+            document.querySelector('button').onclick=()=>{
+                sends++;
+                historyList.insertAdjacentHTML('beforeend',
+                    '<div data-e2e="message-item" data-is-self="true"><span>p</span><time>23:10</time></div>');
+                draft.value='';
+            };
+        """.trimIndent())
+        val report = runPlan(store, bridge, plan.copy(messages = listOf("p")))
+        assertTrue(report.log.toString(), report.complete)
+        assertEquals(OUTGOING_NOTE, report.targets.single().note)
+        assertEquals("1", web.js("sends"))
+    }
+
+    @Test fun rightBubbleWithoutAttributesSurvivesEditorReplacement() = fixture { web, store, bridge ->
+        web.js("""
+            document.querySelector('button').onclick=()=>{
+                sends++;
+                historyList.insertAdjacentHTML('beforeend',
+                    '<div class="DivMessageItem"><div class="DivMessageBubble" style="margin-left:auto;width:32px">p</div></div>');
+                draft.outerHTML='<textarea id="draft"></textarea>';
+            };
+        """.trimIndent())
+        val report = runPlan(store, bridge, plan.copy(messages = listOf("p")))
+        assertTrue(report.log.toString(), report.complete)
+        assertEquals(OUTGOING_NOTE, report.targets.single().note)
+        assertEquals("1", web.js("sends"))
+    }
+
+    @Test fun incomingAndRecycledMessagesCannotConfirmAnEmptyDraft() = fixture { web, store, bridge ->
+        web.js("""
+            historyList.innerHTML='<div data-message-id="old" data-send-status="sent">p</div>';
+            document.querySelector('button').onclick=()=>{
+                sends++;
+                historyList.innerHTML=historyList.innerHTML +
+                    '<div data-e2e="message-bubble" data-is-self="false" style="margin-left:auto;width:32px">p</div>';
+                draft.value='';
+            };
+        """.trimIndent())
+        val report = runPlan(store, bridge, plan.copy(messages = listOf("p")))
+        assertEquals(Outcome.NEEDS_RETRY, report.blocked?.outcome)
+        assertEquals("1", web.js("sends"))
+    }
+
+    @Test fun remountingAnOldSentBubbleCannotAdvanceTheQueue() = fixture { web, store, bridge ->
+        web.js("""
+            historyList.innerHTML='<div data-e2e="message-item" data-send-status="sent">p</div>';
+            document.querySelector('button').onclick=()=>{
+                sends++;
+                historyList.innerHTML=historyList.innerHTML;
+                draft.value='';
+            };
+        """.trimIndent())
+        val report = runPlan(store, bridge, plan.copy(messages = listOf("p")))
+        assertEquals(Outcome.NEEDS_RETRY, report.blocked?.outcome)
+        assertEquals(0, report.sent)
+        assertEquals("1", web.js("sends"))
+    }
+
+    @Test fun newMessageAfterStableIdSurvivesHistoryRedrawAndBusyInput() = fixture { web, store, bridge ->
+        web.js("""
+            historyList.innerHTML='<div data-message-id="old" data-send-status="sent">p</div>';
+            document.querySelector('button').onclick=()=>{
+                sends++;
+                draft.disabled=true;
+                historyList.innerHTML=historyList.innerHTML +
+                    '<div data-message-id="new" data-send-status="sent">p</div>';
+                draft.value='';
+                setTimeout(()=>draft.disabled=false,1150);
+            };
+        """.trimIndent())
+        val report = runPlan(store, bridge, plan.copy(messages = listOf("p")))
+        assertTrue(report.log.toString(), report.complete)
+        assertEquals("1", web.js("sends"))
+    }
+
+    @Test fun delayedFailureOverridesAnOptimisticBubble() = fixture { web, store, bridge ->
+        web.js("""
+            document.querySelector('button').onclick=()=>{
+                sends++;
+                historyList.innerHTML='<div data-e2e="message-item" data-outgoing="true">p</div>';
+                draft.value='';
+                setTimeout(()=>historyList.firstElementChild.dataset.sendStatus='failed',1050);
+            };
+        """.trimIndent())
+        val report = runPlan(store, bridge, plan.copy(messages = listOf("p")))
+        assertEquals(Outcome.FAILED, report.blocked?.outcome)
+        assertEquals("1", web.js("sends"))
+    }
+
     @Test fun captchaAndLimitStopBeforeChangingDraft() = fixture { web, store, bridge ->
         web.js("document.body.insertAdjacentHTML('beforeend','<div role=alert id=captcha>Captcha</div>')")
         val blocked = runPlan(store, bridge)
@@ -172,6 +266,73 @@ class DeliveryDeviceTest {
         assertEquals("true", web.js("scrollY===0 && list.scrollTop===0 && user.innerText==='@src'"))
         web.js("$script\n(false)")
         assertEquals("true", web.js("document.body.scrollHeight>=5000 && !document.documentElement.hasAttribute('data-zakz-lock')"))
+    }
+
+    @Test fun visibleContactKeepsItsPositionAndWaitsForReorderedList() = fixture { web, _, bridge ->
+        web.js("""
+            user.innerText='@other';
+            list.style.height='420px';
+            const target=list.firstElementChild;
+            list.insertBefore(target, list.children[6]);
+            window.moves=0; window.opened=0;
+            list.onscroll=()=>moves++;
+            target.onclick=()=>{
+                opened++;
+                user.innerText='@src';
+                list.style.visibility='hidden';
+                setTimeout(()=>{list.prepend(target);list.style.visibility='visible'},950);
+            };
+        """.trimIndent())
+        bridge.prepare(plan.next!!, plan.messages.first()) {}
+        assertEquals("true", web.js("opened===1 && moves===0 && list.scrollTop===0 && list.firstElementChild===target"))
+        assertEquals("0", web.js("sends"))
+    }
+
+    @Test fun virtualListLoadsInStepsAndRechecksRowBeforeClick() = fixture { web, _, bridge ->
+        web.js("""
+            user.innerText='@other';
+            list.style.height='420px';
+            const target=list.firstElementChild;
+            target.remove();
+            window.maxJump=0; window.lastY=0; window.opened=0;
+            list.onscroll=()=>{
+                maxJump=Math.max(maxJump,Math.abs(list.scrollTop-lastY));
+                lastY=list.scrollTop;
+                if(lastY>=550 && !target.isConnected) list.children[12].replaceWith(target);
+            };
+            target.onclick=()=>{opened++; user.innerText='@src'};
+        """.trimIndent())
+        bridge.prepare(plan.next!!, plan.messages.first()) {}
+        assertEquals("true", web.js("opened===1 && maxJump===280 && list.scrollTop===560"))
+    }
+
+    @Test fun diagnosticsDistinguishOffscreenRowsFromMissingRows() = fixture { web, _, _ ->
+        val page = ScanPage.attach(web) { true }
+        web.js("list.style.height='320px'; list.firstElementChild.style.marginTop='300px'")
+        val sparse = page.read("diagnose")
+        assertEquals(81, sparse.getInt("sidebarRows"))
+        assertEquals(1, sparse.getInt("sidebarVisible"))
+        assertTrue(sparse.getBoolean("sidebarBlank"))
+        assertTrue(sparse.getInt("sidebarGap") >= 295)
+        web.js("list.innerHTML=''")
+        val empty = page.read("diagnose")
+        assertEquals(0, empty.getInt("sidebarRows"))
+        assertEquals(0, empty.getInt("sidebarVisible"))
+    }
+
+    @Test fun blankSidebarRechecksAtCurrentPositionBeforeOpening() = fixture { web, _, bridge ->
+        web.js("""
+            user.innerText='@other';
+            list.style.height='320px';
+            list.firstElementChild.style.marginTop='300px';
+            window.refreshes=0;
+            list.onscroll=()=>{
+                refreshes++;
+                list.firstElementChild.style.marginTop='0px';
+            };
+        """.trimIndent())
+        bridge.prepare(plan.next!!, plan.messages.first()) {}
+        assertEquals("true",web.js("refreshes===1 && user.innerText==='@src' && !list.scrollTop && !sends"))
     }
 
     @Test fun nestedIconAndLongLabelResolveOnceWithoutChoosingEmoji() = fixture { web, store, bridge ->

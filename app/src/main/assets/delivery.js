@@ -1,6 +1,6 @@
 // One synchronous operation per call. No timers or network requests in the page.
 // Never send solely on the basis of a display name, a click, or an empty editor.
-((request, readHeader, inspectComposer) => {
+((request, scan, inspectComposer, receipt) => {
     'use strict';
     const {action, key, label, text} = request;
     const result = code => ({code});
@@ -26,7 +26,7 @@
     }
     const group = key.startsWith('group:');
     const current = () => {
-        const h = readHeader();
+        const h = scan('deliveryHeader');
         if (group) {
             if (!h.groupName || ('group:' + h.groupName.toLowerCase()) !== key) return false;
             // A person whose username is still loading isn't a confirmed group.
@@ -37,16 +37,30 @@
         }
         return h.username === key;
     };
+    // If the virtual list has a spacer on screen but no usable rows, give its
+    // scroll listener one chance to refill the buffer at the current position.
+    function sidebar(state) {
+        const list = scan('deliveryList');
+        state.empty = list.blank ? (state.empty || 0) + 1 : 0;
+        if (state.empty === 2 && list.box)
+            list.box.dispatchEvent(new Event('scroll'));
+        return list;
+    }
     if (action === 'locate') {
+        if (request.first) window.__zakzNavigation = {};
+        const state = window.__zakzNavigation;
+        if (!state) return result('changed');
+        const {entries:rows, box, top, bottom, blank, stamp} = sidebar(state);
+        if (blank) return result('loading');
         if (!group && current()) return result('ready');
-        const rows = all('[data-e2e="dm-new-conversation-item"],[data-e2e="chat-list-item"],[data-e2e="conversation-item"]')
-            .filter(r => shown(r) && !r.closest(panels));
-        if (!rows.length) return result('missing');
-        let box;
-        for (let n = rows[0].parentElement; n && n !== document.body; n = n.parentElement) {
-            if (n.matches('[data-zakz-layout="sidebar"]') || /auto|scroll|overlay/.test(getComputedStyle(n).overflowY)) {
-                box = n; break;
-            }
+        const step = box ? Math.min(280, Math.max(1, Math.floor(box.clientHeight * .75))) : 0;
+        // Never click a saved row after moving a virtual list. The same DOM
+        // node can point to a different contact after the next render.
+        function move(delta) {
+            if (!box || !delta) return result('loading');
+            const previous = box.scrollTop;
+            box.scrollTop += Math.max(-step, Math.min(step, delta));
+            return result(previous === box.scrollTop ? 'loading' : 'scroll');
         }
         const strong = [], hints = [];
         for (const row of rows) {
@@ -67,45 +81,37 @@
         if (matches.length) {
             const row = matches[0];
             if (disabled(row)) return result('rowDisabled');
-            if (box) box.scrollTop += row.getBoundingClientRect().top - box.getBoundingClientRect().top;
+            const rect = row.getBoundingClientRect();
+            if (rect.bottom <= top) return move(rect.top - top);
+            if (rect.top >= bottom) return move(rect.bottom - bottom);
+            state.stamp = stamp;
             row.click();
             return result('opened');
         }
-        if (!box) return result('missing');
-        if (request.first && box.scrollTop > 0) box.scrollTop = 0;
-        else if (box.scrollTop + box.clientHeight >= box.scrollHeight - 2) return result('missing');
-        else box.scrollTop += Math.max(1, Math.floor(box.clientHeight * .75));
-        return result('scroll');
+        if (!box) return result('end');
+        if (state.rewind == null) state.rewind = box.scrollTop > 0;
+        if (state.rewind && box.scrollTop > 0) return move(-step);
+        state.rewind = false;
+        if (box.scrollTop + box.clientHeight >= box.scrollHeight - 2) return result('end');
+        return move(step);
     }
     if (!current()) return result('target');
-    if (action === 'check') return result('ready');
+    if (action === 'check') {
+        const state = window.__zakzNavigation;
+        if (!state) return result('changed');
+        const {blank, stamp} = sidebar(state);
+        const stable = state.stamp === stamp;
+        state.stamp = stamp;
+        if (blank || !stable) return result('loading');
+        return result('ready');
+    }
     const controls = inspectComposer();
-    const {input, pane, area, send} = controls;
-    if (!controls.editable) return result('editor');
+    const {input, send} = controls;
+    if (!controls.editable) return result(action === 'receipt' ?
+        receipt(action, controls, text, '', shown) : 'editor');
     const plain = input.tagName === 'TEXTAREA';
     const value = () => norm(plain ? input.value : input.innerText);
-    const items = () => all('[data-e2e="message-item"],[data-e2e="dm-new-message-item"],[data-e2e="message-bubble"],[data-message-id],[class*="DivMessageItem"]',pane)
-        .filter(el => shown(el) && !area.contains(el));
-    const slot = '__zakzSubmission';
-    if (action === 'receipt') {
-        const before = window[slot];
-        if (!before || before.input !== input) return result('changed');
-        for (const node of items()) {
-            if (before.nodes.has(node)) continue;
-            const content = node.querySelector('[data-e2e="message-text"],[data-e2e="message-content"],[class*="MessageText"]') || node;
-            if (norm(content.innerText) !== text) continue;
-            if (node.matches('[data-status="failed"],[data-send-status="failed"]') ||
-                node.querySelector('[data-e2e*="send-fail"],[data-e2e*="retry"],[data-status="failed"]')) return result('failed');
-            const sent = '[data-send-status="sent"],[data-send-status="delivered"],[data-status="sent"],[data-status="delivered"],[data-e2e="message-sent"]';
-            if (!value() && (node.matches(sent) || node.querySelector(sent)) &&
-                (node.matches('[data-is-self="true"],[data-outgoing="true"],[data-sender="self"],[data-send-status]') ||
-                node.querySelector('[data-e2e="message-sent"]'))) {
-                delete window[slot];
-                return result('sent');
-            }
-        }
-        return result('waiting');
-    }
+    if (action === 'receipt') return result(receipt(action, controls, text, value(), shown));
     if (value() && value() !== text) return result('draft');
     if (action === 'stage') {
         if (!value()) {
@@ -131,7 +137,7 @@
     if (!controls.sendEnabled) return result('disabled');
     if (action === 'verify') return result('ready');
     if (action !== 'commit' || !current()) return result('changed');
-    window[slot] = {input, nodes:new WeakSet(items())};
+    receipt(action, controls, text, value(), shown);
     if (typeof send.click === 'function') send.click();
     else send.dispatchEvent(new MouseEvent('click', {bubbles:true, cancelable:true, view:window}));
     return result('clicked');

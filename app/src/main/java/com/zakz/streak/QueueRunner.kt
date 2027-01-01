@@ -33,8 +33,9 @@ internal class QueueRunner(
                 gate()
                 save(plan.reserve(row))
                 gate()
-                bridge.submit(row, text)
-                save(plan.update(row.key, Outcome.SENT, "Tanda kirim terdeteksi"))
+                report("Memeriksa hasil kirim ${plan.sent + 1} dari ${plan.targets.size}")
+                val proof = bridge.submit(row, text)
+                save(plan.update(row.key, Outcome.SENT, proof))
                 current = null
                 if (plan.complete) break
                 val seconds = plan.delaySeconds()

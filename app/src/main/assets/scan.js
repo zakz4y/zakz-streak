@@ -219,6 +219,49 @@
         return {hasHeader:true, username, displayName:label.slice(0, 80), photo:photoOf(root.querySelector('img'))};
     }
 
+    // Mounted rows may include a buffer outside the scrollport. Measure the
+    // clipped list itself, not the full document or the entire row buffer.
+    function sidebarState() {
+        const outside = n => shown(n) && !n.closest(chatbox);
+        let entries = all(document, dmRow).filter(outside);
+        if (!entries.length) entries = all(document, chatRows).filter(outside);
+        let box;
+        for (let n = entries[0]?.parentElement; n && n !== document.body; n = n.parentElement) {
+            if (scrollable(n) && !n.querySelector(chatbox)) { box = n; break; }
+        }
+        const listSelector = '[class*="DivListContainer"],' + chats;
+        if (!box) box = entries[0]?.closest(listSelector);
+        if (!entries.length) box = all(document, listSelector)
+            .find(n => outside(n) && !n.querySelector(chatbox) && scrollable(n));
+        const rect = box?.getBoundingClientRect();
+        const top = Math.max(0, rect?.top || 0);
+        const bottom = Math.min(innerHeight, rect?.bottom ?? innerHeight);
+        const height = Math.max(0, bottom - top);
+        let visible = 0, hit = 0, first = bottom, index = -1;
+        for (const row of entries) {
+            const r = row.getBoundingClientRect();
+            const y1 = Math.max(r.top, top), y2 = Math.min(r.bottom, bottom);
+            if (y2 <= y1 || !r.width || r.right <= 0 || r.left >= innerWidth) continue;
+            if (y1 < first) {
+                first = y1;
+                index = Number(row.closest('[data-index]')?.dataset.index ?? -1);
+            }
+            visible++;
+            if (command === 'diagnose' &&
+                row.contains(document.elementFromPoint((r.left + r.right) / 2, (y1 + y2) / 2))) hit++;
+        }
+        const gap = Math.max(0, Math.round(first - top));
+        const scroll = Math.round(box?.scrollTop || 0);
+        const blank = !visible || (!!box && height > 200 && gap > height * .65);
+        return {entries, box, top, bottom, blank,
+            stamp:[scroll, Math.round(height), index, visible, gap].join('/'),
+            metrics:{sidebarRows:entries.length, sidebarScroll:!!scrollable(box),
+                sidebarVisible:visible, sidebarHit:hit, sidebarGap:gap, sidebarBlank:blank,
+                sidebarY:scroll, sidebarHeight:Math.round(height)}};
+    }
+    // Internal to the injected delivery script. Never serialize DOM references.
+    if (command === 'deliveryList') return sidebarState();
+
     // Dedicated read-only command. Return scalar metrics only, never text,
     // attributes, URLs, profile details, or HTML from the page.
     if (command === 'diagnose') {
@@ -229,17 +272,12 @@
         const viewport = window.visualViewport;
         const rect = el?.getBoundingClientRect();
         const pane = panes.find(node => shown(node) && !node.closest(blocked))?.getBoundingClientRect();
-        const conversations = all(document, chatRows).filter(n => shown(n) && !n.closest(chatbox));
-        let sidebar;
-        for (let n = conversations[0]?.parentElement; n && n !== document.body; n = n.parentElement) {
-            if (scrollable(n)) { sidebar = n; break; }
-        }
         // Inspect controls by presence and state only. Never read the draft.
         const controls = inspectComposer();
         return {
             ...located.stats, fallback:located.fallback,
             layoutHeight:innerHeight, outerLocked:document.documentElement.hasAttribute('data-zakz-lock'),
-            sidebarRows:conversations.length, sidebarScroll:!!sidebar,
+            ...sidebarState().metrics,
             fields:controls.fields.length, editable:controls.editable,
             sendButtons:controls.buttons.length, sendEnabled:controls.sendEnabled,
             sendMethod:controls.method, icons:controls.icons, touchLocked:document.documentElement.hasAttribute('data-zakz-touch'),

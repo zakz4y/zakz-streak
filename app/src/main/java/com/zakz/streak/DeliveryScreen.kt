@@ -215,7 +215,9 @@ internal fun DeliveryScreen(
                         Column {
                             Text(row.identity, fontWeight = FontWeight.SemiBold)
                             if (plan.messages.size > 1) Text(plan.messageFor(row), style = MaterialTheme.typography.bodyMedium)
-                            Text(row.outcome.label, style = MaterialTheme.typography.bodySmall,
+                            Text(if (row.outcome == Outcome.SENT && row.note == OUTGOING_NOTE)
+                                "Terkirim · terlihat di chat" else row.outcome.label,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = if (row.blocked) colors.primary else colors.onSurfaceVariant)
                         }
                     }
