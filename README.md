@@ -1,0 +1,160 @@
+# Zakz Streak · 0.3.5
+
+## Batch 3 · Pindai teman
+
+Pasang [APK debug 0.3.5](dist/Zakz-Streak-0.3.5-debug.apk) langsung di atas 0.3.4. Batch ini hanya memindai dan menyimpan kontak. Aplikasi tidak mengirim pesan.
+
+1. Aktifkan **Mode desktop** dan pilih **Buka pesan**. Masuk terlebih dahulu jika diperlukan. Tunggu sampai daftar percakapan terlihat di kiri.
+2. Pilih **⋮ → Pindai teman** di bilah atas Zakz Streak. Akhiri uji latar belakang terlebih dahulu jika masih berjalan.
+3. Pilih **10**, **20**, **30**, **40** atau **50**. Angka awalnya 10. Untuk jumlah lain, isi kolom dengan angka **1–100**.
+4. Ketuk **Pindai**. Di inbox, aplikasi membuka chat satu per satu mulai dari atas. **Chat yang dibuka bisa ditandai sudah dibaca.** Biarkan aplikasi tetap di layar. Ketuk **Berhenti** untuk meninjau hasil sementara.
+5. Periksa @username akun dan nama yang berlabel **Grup**. **Simpan** menambahkan kontak baru dan memperbarui yang sudah ada. Centang **Ganti seluruh daftar lokal** hanya jika ingin membuang kontak lama yang tidak ada dalam pratinjau. Hasil kosong tidak dapat mengganti daftar.
+6. Tutup WebView lewat **×**, lalu buka **Daftar teman** untuk melihat hasil. **Hapus semua** menghapus daftar lokal setelah dikonfirmasi.
+
+### Akun dan grup
+
+Saat memindai Pesan, aplikasi menyimpan akun dengan @username dan grup dengan nama tampilannya. Label **Grup** muncul di bawah nama. Jika nama akun dan grup kebetulan sama, keduanya tetap terpisah.
+
+- Dua grup dengan nama yang sama dihitung sekali. Kapitalisasi dan spasi berulang diabaikan untuk pencocokan. Grup yang berganti nama bisa muncul sebagai entri baru.
+- Aplikasi menunggu setidaknya 800 ms setelah nama terlihat stabil tanpa @username. Bila username muncul lebih lambat, akun pribadi masih bisa salah dikenali sebagai grup. Periksa hasil sebelum menyimpan.
+- Judul kosong, identitas yang bertentangan, atau halaman yang belum menampilkan header tidak langsung dicatat sebagai grup. Aturan ini hanya berlaku di Pesan. Daftar teman biasa tetap memerlukan username.
+
+### Tampilan desktop untuk Pesan
+
+Saat bilah atas bertuliskan **Desktop · Pesan**, WebView menyediakan lebar setidaknya 1.280 piksel CSS lalu menyesuaikan tampilan dengan lebar HP. Daftar chat di kiri dan percakapan di kanan mendapat ruang seperti di laptop. Pengaturan ini khusus untuk halaman Pesan dan tidak mengubah ukuran bilah aplikasi, dialog, atau halaman login.
+
+Dalam posisi tegak tulisan akan kecil. Putar HP ke posisi mendatar atau perbesar bagian yang ingin dibaca dengan dua jari. Pilih **⋮ → Pas ke layar** untuk melihat kedua panel lagi tanpa memuat ulang. Matikan **Mode desktop** di halaman awal untuk menggunakan tampilan ponsel.
+
+### Diagnostik DOM
+
+Untuk memeriksa masalah “Header chat tidak terlihat” sebelum memindai banyak chat, pilih **⋮ → Diagnostik DOM** saat satu chat pribadi atau grup sudah terbuka di Pesan. Tombol yang sama muncul pada hasil kosong atau jika ada kontak yang dilewati. Menutup diagnostik akan mengembalikan pratinjau hasil.
+
+Pemeriksaan berlangsung hingga sekitar 6 detik. Aplikasi hanya memeriksa halaman yang sedang aktif. Tidak ada klik, pengguliran, pengiriman pesan, atau penyimpanan kontak dalam mode ini. Membuka chat sendiri di TikTok tetap bisa mengubah status baca.
+
+- **Username terdeteksi** berarti bagian identitas dapat dibaca pada chat aktif. Tutup dialog lalu coba **Pindai teman → 10**.
+- **Grup terdeteksi** berarti ada nama tanpa @username di bagian atas chat. Periksa nama grup di pratinjau pemindaian.
+- **Identitas belum terbaca** berarti bagian atas chat sudah terlihat, tetapi nama grup atau username belum bisa dipastikan.
+- **Header tersembunyi**, **Header belum dikenali**, atau **Panel chat belum terdeteksi** berarti pemindai belum bisa memakai struktur halaman yang ada. Pilih **⋮ → Pas ke layar**, pastikan nama grup atau @username terlihat di bagian atas panel kanan, lalu ulangi diagnostik.
+- **Blok profil belum pasti** berarti aplikasi menemukan bagian atas panel tetapi belum bisa memverifikasi identitas. **Penanda header tersaring** berarti ada elemen yang cocok dengan penanda header, tetapi posisinya berisiko memuat isi pesan atau kontrol.
+- **Identitas belum pasti** berarti ada beberapa pilihan yang bertentangan. **Header sempat muncul** berarti header menghilang sebelum pemeriksaan selesai.
+
+Pada 0.3.3, **Metode** menunjukkan bagaimana pemindai menemukan identitas. **Penanda header** menggunakan penanda elemen yang dikenal. **Blok profil** menggunakan susunan profil di atas panel jika tidak ada header yang dikenali. Jika metode ini berhasil, angka **Penanda / tersaring** bisa tetap 0 / 0. Angka pertama menunjukkan jumlah penanda sebelum penyaringan, angka kedua menunjukkan jumlah yang disisihkan. **Avatar / tautan** dan **ID / pasangan nama** menghitung blok yang memuat petunjuk tersebut saat pemeriksaan alternatif berjalan.
+
+Pada 0.3.4, **Layar / halaman** menunjukkan lebar yang terlihat dan lebar tata letak dalam piksel CSS. Keduanya seharusnya sekitar 1280 pada HP setelah **Pas ke layar**. **Posisi X / lebar panel** mengukur posisi tepi kiri dan lebar panel percakapan, termasuk saat header belum dikenali. Panel yang muat di layar belum menjamin bahwa pemindai mengenali struktur header TikTok.
+
+**Salin laporan** menyalin status dan angka ke papan klip perangkat bila ditekan. Laporan tidak memuat HTML, tautan, nama, username, foto, atau isi pesan. Aplikasi tidak mengirim laporan. Waktu awal dan akhir dihitung sejak tombol diagnostik digunakan. Posisi X dan lebar diukur dalam piksel CSS. Jumlah baris hanya mencakup elemen yang sedang dimuat oleh TikTok.
+
+### Cara pemindai menemukan akun dan grup
+
+Di 0.3.0, pemindai mencari tautan profil atau username di baris daftar. Saat TikTok hanya menampilkan nama di kiri, menurunkan batas pemindaian tidak membantu. Versi ini mengikuti [cara ekstensi TikTok Streak Manager membaca percakapan](https://github.com/zakz4y/TikTok-Streak-Manager/blob/889d7a848517ba2cd245517214055be6c13fed6f/content.js#L336-L387) dan [urutan pemindaiannya](https://github.com/zakz4y/TikTok-Streak-Manager/blob/889d7a848517ba2cd245517214055be6c13fed6f/content.js#L470-L545).
+
+- WebView menunggu daftar siap tanpa memuat ulang halaman. Pemindai menggulir ke atas, mencari baris `dm-new-conversation-item` sesuai `data-index`, lalu menggulir lagi jika baris berikutnya belum dimuat.
+- Setelah membuka chat, pemindai mencari header di beberapa panel dan memeriksa penanda khusus di sebelah panel. Header yang terlihat tetap bisa dipakai saat panel induk tidak punya ukuran sendiri. Elemen tersembunyi atau beberapa identitas yang bertentangan dilewati. Pemindai mengecek perubahan sekitar tiap 90 ms selama tiga detik pertama dan menunggu dua pembacaan username yang sama. Batas tunggu diperpanjang sampai sekitar 6,25 detik jika header belum siap. Pemindai berhenti setelah dua chat berturut-turut tanpa header yang bisa dipilih. Jika chat pertama sudah aktif tanpa penanda yang jelas, pemindai dapat memeriksanya lagi setelah pindah chat. Isi pesan dan cuplikan chat tidak dipakai untuk menentukan username.
+- Jika nama kelas elemen berubah, pemindai memeriksa blok ringkas di bagian atas panel. Ia mencari avatar atau tautan bersama petunjuk identitas seperti nama dan @username pada baris terpisah. Saat foto belum muncul, judul yang ditandai sebagai nama di bagian atas panel juga bisa dikenali sebagai nama grup. Blok tepat di atas panel harus sejajar serta memiliki avatar dan tautan. Riwayat pesan, pratinjau chat, formulir, dan identitas yang bertentangan dilewati.
+- Batas inbox berlaku untuk jumlah chat teratas. Grup ikut dihitung. Baris yang tidak bisa dipastikan dan kontak ganda dapat membuat jumlah hasil lebih sedikit.
+- Di jendela daftar teman atau daftar lama yang memuat informasi profil, aplikasi tetap bisa membaca username langsung tanpa membuka percakapan. Di sana batas berlaku untuk akun unik.
+
+### Jika hasil kosong
+
+Jika daftar belum muncul, pastikan **Pesan** sudah dimuat di mode desktop. Coba **⋮ → Muat ulang**. Jika pemindai sudah berpindah chat tetapi hasilnya masih kosong, pilih **Diagnostik DOM → Salin laporan**. Cukup bagikan teks laporan untuk pemeriksaan lebih lanjut. Hindari mengirim tangkapan layar percakapan.
+
+Hasil menunjukkan akun dari daftar yang sedang dibuka. Status saling mengikuti dan izin DM tidak diverifikasi. Tidak semua variasi situs dapat dikenali. Username yang berubah diperlakukan sebagai akun baru. Satu daftar lokal dipakai bersama jika pengguna berganti akun. Hapus atau ganti daftar sebelum beralih.
+
+Room menyimpan username akun atau kunci lokal grup berdasarkan nama, nama tampilan bila terdeteksi, dan URL foto jika berasal dari domain TikTok yang didukung. Foto diambil dari alamat itu saat ditampilkan dan dapat masuk cache gambar. Jika foto kedaluwarsa atau tidak tersedia, aplikasi menampilkan inisial akun atau ikon grup. Menghapus data aplikasi di Android juga menghapus sesi login, daftar dan cache.
+
+### Pengujian
+
+Versi 0.3.5 lulus 21 tes unit. Lint melaporkan 0 error dan 7 saran pembaruan dependensi. APK memakai sertifikat debug yang sama dengan 0.3.4.
+
+Pembaruan 0.3.4 ke 0.3.5 berhasil di emulator Android 15. Semua 16 tes perangkat dan 25 pemeriksaan struktur halaman di Chromium lulus. Cakupannya termasuk nama grup di samping avatar, judul tanpa foto, username yang muncul setelah 550 ms, identitas yang bertentangan, dan penyimpanan akun serta grup setelah database dibuka kembali. [Pratinjau daftar akun dan grup](docs/grup-0.3.5.png) memakai data contoh.
+
+Perbandingan berikut memakai pemindai Kotlin tiap versi dengan pengganti antarmuka WebView di JVM. Chromium menjalankan JavaScript pemindai pada halaman lokal selebar 1.280 piksel CSS dengan 54 baris. Sepuluh chat teratas dibuka satu per satu. Header berubah 45 ms setelah klik. Setiap angka berasal dari satu kali pengukuran, termasuk waktu memulai proses JVM. Kecepatan di HP bergantung pada pemuatan TikTok.
+
+| Isi 10 chat teratas | 0.3.4 | 0.3.5 |
+| --- | --- | --- |
+| 10 akun | 3,88 detik · 10 akun | 2,37 detik · 10 akun |
+| 8 akun dan 2 grup | 15,78 detik · 8 akun | 3,86 detik · 8 akun dan 2 grup |
+
+Uji emulator Android 15 pada 0.3.4 mencakup pemasangan di atas 0.3.3, 12 tes pemindai dan penyimpanan, serta tes WebView pada ukuran [750 × 1666](docs/pesan-uji-tegak-0.3.4.png) dan [1666 × 750](docs/pesan-uji-mendatar-0.3.4.png). Pada halaman contoh, daftar dan percakapan muat, username terbaca, sentuhan di sisi kanan tepat sasaran, dan tombol **Pas ke layar** mengembalikan lebar awal setelah zoom. Pratinjau memperlihatkan halaman uji lokal tanpa bilah aplikasi.
+
+Pada uji offline 0.3.3 di Chromium, halaman tiruan berisi 30 baris, satu panel, lebar layar 375 px, halaman 565 px dan gulir horizontal 160 px. Tanpa penanda header yang dikenal, skrip 0.3.2 menghasilkan 0 kandidat. Skrip 0.3.3 menemukan satu blok profil dan mengidentifikasi 10 dari 10 chat tiruan dalam urutan yang benar. Seluruh 25 pemeriksaan struktur halaman dan 15 skenario regresi pemindai lulus.
+
+Pengujian grup memakai percakapan tiruan. Deteksi grup pada akun TikTok setelah login belum diverifikasi. Jika kedua panel sudah terlihat tetapi jumlah kandidat header tetap nol, kirim teks **Diagnostik DOM** untuk memeriksa penyebabnya.
+
+Tes perangkat menggunakan halaman lokal di WebView dengan pemuatan jaringan diblokir. Cakupannya meliputi daftar yang dimuat bertahap, dua akun dengan nama sama, pergantian chat, tombol Berhenti, header di lokasi alternatif, identitas ambigu, waktu muat 4,5 detik, dan pemeriksaan bahwa diagnostik tidak berpindah chat atau menyalin data akun.
+
+Jalankan `./gradlew testDebugUnitTest lintDebug assembleDebug`. Dengan emulator terhubung, gunakan `./gradlew connectedDebugAndroidTest` untuk menguji daftar tiruan dalam WebView dan persistensi Room. Tes tidak memerlukan akun pengguna.
+
+## Batch 2 · Uji latar belakang
+
+Pasang [APK debug 0.2.0](dist/Zakz-Streak-0.2.0-debug.apk) sebagai pembaruan 0.1.1. Versi 0.2.0 mengukur respons JavaScript pada WebView TikTok yang sedang terbuka.
+
+1. Pilih **Buka pesan**. Setelah halaman tampil, ketuk **▶** di kanan atas lalu **Start**. Di Android 13 ke atas, izinkan notifikasi untuk melihat kontrol saat berpindah aplikasi. Jika ditolak, kontrol tetap tersedia di panel.
+2. Tekan Home dan buka aplikasi lain selama sekitar 20 detik. Matikan layar selama 15 detik, nyalakan lagi dan biarkan layar kunci terlihat sejenak. Kembali ke Zakz Streak melalui daftar aplikasi terbaru.
+3. Periksa jumlah respons di tiap kondisi. Panel boleh ditutup tanpa menghentikan tes. Ketuk indikator lingkaran atau ▶ untuk membukanya lagi. Jeda tidak memperpanjang batas 90 detik. **Stop** mengakhiri tes. Menutup WebView, memuat ulang halaman utama, atau menghapus aplikasi dari daftar terbaru akan menghentikan tes.
+4. Catat angka hasil sebelum memulai tes baru. Hasil hanya tersedia selama proses aplikasi masih hidup. Jangan membagikan isi chat atau kredensial.
+
+### Cara membaca hasil
+
+- Setiap dua detik, layanan meminta WebView menghitung `6 * 7` tanpa membaca isi halaman. Kolom kiri menghitung jawaban benar yang tiba sebelum akhir interval. Kolom kanan menghitung permintaan yang dikirim. Kondisi dicatat saat permintaan dibuat. Tanda **—** menunjukkan belum ada sampel.
+- **Jadwal terlewat** menghitung interval yang tidak sempat dijalankan layanan, misalnya saat perangkat tidur. Jeda manual dikecualikan. Tidak ada pengulangan sekaligus setelah perangkat bangun.
+- Baterai menunjukkan persentase seluruh perangkat di awal dan akhir. Tes singkat ini tidak bisa menentukan konsumsi energi aplikasi secara terpisah.
+- Layanan foreground sementara berjalan atas tindakan pengguna. Tes tidak menahan CPU atau layar tetap aktif. Hasil menunjukkan kemampuan WebView merespons panggilan dari Android saat itu. Timer situs, pengiriman pesan, dan eksekusi harian tanpa interaksi perlu diuji terpisah.
+
+### Pengujian pada emulator Android 15
+
+Pembaruan dari 0.1.1 berhasil. Pemeriksaan memakai halaman login TikTok tanpa akun pada Android System WebView 124. Layanan dimulai dari [panel uji](docs/uji-webview.png). Kontrol Jeda, Lanjut, dan Stop di panel berhasil digunakan. Android menampilkan [notifikasi](docs/notifikasi-uji.png) dengan kontrol Jeda dan Stop.
+
+Pada [uji yang dihentikan manual](docs/hasil-uji-manual.png), respons tepat waktu tercatat 8/8 saat aplikasi terbuka, 10/10 setelah Home dan pindah aplikasi, serta 4/4 saat layar mati. Tidak ada interval yang terlewat. Hasil emulator tidak menjamin perilaku di perangkat fisik atau dalam mode hemat daya jangka panjang.
+
+Tombol [Jeda](docs/notifikasi-jeda.png) dan [Lanjut](docs/notifikasi-lanjut.png) di notifikasi juga berhasil diuji. Saat pengujian penuh, proses emulator berhenti sebelum 90 detik. Batas 45 pemeriksaan dan waktu 90 detik sudah diuji dalam tes unit. Jumlah respons saat layar kunci menyala, penghentian otomatis layanan, dan konsumsi daya pada HP belum terverifikasi.
+
+Sembilan tes unit lulus. Android Lint melaporkan nol error dan tiga saran pembaruan dependensi.
+
+## Perbaikan login 0.1.1
+
+Instal APK 0.1.1 di atas versi 0.1.0. **Masuk ke TikTok** sekarang membuka halaman email atau username TikTok secara langsung. Halaman pemilihan metode masuk yang sebelumnya kosong masih tersedia lewat **⋮ → Semua cara masuk**.
+
+Jika halaman belum menampilkan kontrol masuk setelah 12 detik, aplikasi menawarkan pilihan lain. Ketuk **⋮ → Beranda TikTok** lalu gunakan tombol login di situs. Kalau halaman kosong muncul setelah membuka pesan, gunakan **⋮ → Email atau username**. Pemeriksaan hanya melihat keberadaan dan ukuran elemen formulir. Aplikasi tidak membaca nilai kolom.
+
+## Uji di HP
+
+Gunakan Android 8 atau lebih baru dengan Android System WebView yang aktif dan diperbarui. Pakai akun yang memiliki akses ke fitur pesan TikTok.
+
+1. Biarkan **Mode desktop** aktif dan pilih **Masuk ke TikTok**. Periksa domain pada bilah atas. Masuk hanya melalui halaman TikTok. Metode yang mengalihkan ke penyedia eksternal bisa terblokir.
+2. Setelah login, ketuk ikon pesawat kertas di bilah atas. Pastikan halaman pesan bisa dibuka, nama percakapan terlihat, dan layar bisa digulir. Tidak perlu mengirim pesan.
+3. Ketuk **×**, lalu **Buka pesan**. Pastikan tidak perlu login ulang jika sesi masih berlaku.
+4. Tekan Home, tutup aplikasi dari daftar terbaru, lalu buka lagi. Ulangi **Buka pesan** untuk menguji sesi setelah proses berakhir. Jangan hapus data aplikasi selama tes ini.
+5. Uji rotasi layar dan tombol kembali. Di halaman awal, matikan **Mode desktop** untuk membandingkan tampilan ponsel. Pastikan pilihan mode tersimpan setelah aplikasi dibuka ulang.
+6. Untuk melaporkan masalah, cukup sertakan model HP, versi Android dan WebView, mode tampilan, langkah, serta teks kesalahan. Jangan kirim kata sandi, kode login, cookie, atau isi chat.
+
+## Cara kerja
+
+- Mode desktop meminta tampilan desktop melalui user agent dan pengaturan viewport. TikTok tetap menentukan tampilan dan fitur yang tersedia.
+- WebView memakai JavaScript, DOM Storage, dan cookie pihak pertama. Saat layar web ditutup atau aplikasi berhenti tampil, aplikasi meminta WebView menyimpan cookie. TikTok menentukan masa berlaku sesi.
+- Navigasi halaman utama dibatasi ke HTTPS di tiktok.com dan subdomainnya. Halaman dapat memuat aset pihak ketiga. Aplikasi tidak menyalin kredensial atau cookie ke penyimpanan sendiri.
+- Untuk keluar, gunakan menu logout TikTok. Menghapus data aplikasi melalui pengaturan Android juga menghapus sesi dan preferensi lokal.
+
+## Build
+
+Gunakan JDK 17 atau 21, Android SDK Platform 35, Build Tools 34.0.0, dan Platform Tools. Atur ANDROID_HOME atau sdk.dir di local.properties. Gradle Wrapper disertakan.
+
+```sh
+./gradlew assembleDebug testDebugUnitTest lintDebug
+```
+
+APK debug tersedia di `app/build/outputs/apk/debug/app-debug.apk`. Tes unit memeriksa validasi URL dan user agent. Login, tampilan inbox, dan pemulihan sesi harus diuji lagi dengan akun yang bersangkutan di perangkat.
+
+## Uji APK 0.1.1
+
+Pada emulator Android 15 dengan WebView 124, tombol masuk di [beranda](docs/beranda-0.1.1.png) membuka [formulir resmi TikTok](docs/login-0.1.1.png) di mode desktop. WebView sekarang memakai layar Android terpisah dengan bilah kontrol Compose. Tautan masuk dengan telepon bisa terpotong pada layar sempit. Coba putar layar jika diperlukan.
+
+[Menu pilihan masuk](docs/menu-0.1.1.png) tetap bisa digunakan jika situs belum selesai dimuat. Lima tes unit lulus. Android Lint melaporkan nol error dan tiga saran pembaruan dependensi. Login dengan akun pribadi, akses pesan dan pemulihan sesi belum diuji.
+
+## Catatan versi lama 0.1.0
+
+- APK debug 0.1.0 berhasil dibangun dan tanda tangannya lolos verifikasi. Empat tes unit lulus. Android Lint melaporkan nol error dan tiga saran pembaruan dependensi.
+- Emulator Android 8 menampilkan beranda dan menyimpan pilihan mode setelah aplikasi dihentikan. Sistem emulator tidak menyediakan WebView aktif sehingga aplikasi menampilkan petunjuk pemulihan.
+- Emulator Android 15 memakai WebView 124. Pada layar 720 × 1440, [mode desktop](docs/desktop-android15.png) menampilkan header TikTok tanpa formulir login. Tombol pesan juga belum membuka inbox tanpa login. Dalam [mode ponsel](docs/ponsel-android15.png), server merespons HTTP 403.
+- Belum ada akun yang digunakan. Login, pembukaan inbox dengan sesi aktif, dan pemulihan sesi sesudah proses ditutup masih perlu diverifikasi.
+- Uji ulang di [layar 1280 × 880](docs/layar-lebar.png) juga belum menampilkan formulir masuk.

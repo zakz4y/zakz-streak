@@ -1,0 +1,112 @@
+package com.zakz.streak
+
+import android.webkit.WebView
+import kotlinx.coroutines.delay
+import org.json.JSONObject
+
+internal data class DomReport(
+    val summary: String,
+    val hint: String,
+    val metrics: List<Pair<String, String>>,
+) {
+    fun asText() = buildString {
+        appendLine("Zakz Streak 0.3.5 · Diagnostik DOM")
+        appendLine(summary)
+        metrics.forEach { (label, value) -> appendLine("$label · $value") }
+    }.trimEnd()
+}
+
+// Never copy a page-supplied string into the UI, logs or clipboard. Only
+// counters and flags are allowed across the diagnostic boundary.
+internal suspend fun inspectDom(web: WebView, ready: () -> Boolean): DomReport {
+    val page = ScanPage.attach(web, ready)
+    val start = System.nanoTime()
+    var firstHeader: Long? = null
+    var lastHeader: Long? = null
+    var hitCount = 0
+    var consecutive = 0
+    var groupSince: Long? = null
+    var samples = 0
+    while (true) {
+        val data = page.read("diagnose")
+        if (!data.optBoolean("messages")) throw PageUnavailable("Buka Pesan TikTok dan pilih satu chat terlebih dahulu.")
+        if (data.optBoolean("dialog")) throw PageUnavailable("Tutup jendela daftar teman TikTok lalu periksa lagi.")
+        val ms = (System.nanoTime() - start) / 1_000_000
+        samples++
+        if (data.optBoolean("selected")) {
+            if (firstHeader == null) firstHeader = ms
+            lastHeader = ms
+            hitCount++
+        }
+        consecutive = if (data.optBoolean("unique")) consecutive + 1 else 0
+        groupSince = if (data.optBoolean("group")) groupSince ?: ms else null
+        val group = groupSince != null && ms - groupSince >= GROUP_SETTLE_MS
+        if (consecutive >= 3 || group || ms >= 6000) {
+            return domReport(data, firstHeader, lastHeader, hitCount, samples, ms, group)
+        }
+        delay(300)
+    }
+}
+
+private fun domReport(
+    data: JSONObject,
+    first: Long?,
+    last: Long?,
+    hits: Int,
+    samples: Int,
+    elapsed: Long,
+    group: Boolean,
+): DomReport {
+    fun count(key: String) = data.optInt(key).coerceIn(0, 100_000)
+    val chosen = data.optBoolean("selected")
+    val unique = data.optBoolean("unique")
+    val ambiguous = data.optBoolean("ambiguous")
+    val candidates = count("candidates")
+    val (summary, hint) = when {
+        ambiguous -> "Identitas belum pasti" to "Ada beberapa header atau username. Pastikan hanya satu percakapan aktif."
+        chosen && unique -> "Username terdeteksi" to "Kamu bisa menutup panel ini lalu mencoba Pindai teman."
+        chosen && group -> "Grup terdeteksi" to "Nama terlihat tanpa @username. Periksa nama grup di hasil pemindaian sebelum menyimpan."
+        chosen -> "Identitas belum terbaca" to "Tunggu sampai @username atau nama grup tampil, lalu periksa lagi."
+        hits > 0 -> "Header sempat muncul" to "Tunggu halaman selesai dimuat, lalu ulangi pemeriksaan."
+        candidates > 0 -> "Header tersembunyi" to "Geser halaman sampai panel kanan terlihat, lalu periksa lagi."
+        count("top") > 0 -> "Blok profil belum pasti" to "Bagian atas panel ditemukan. Pastikan foto dan @username terlihat pada chat pribadi, lalu salin laporan jika tetap gagal."
+        count("rejected") > 0 -> "Penanda header tersaring" to "Posisi penanda juga cocok dengan area pesan atau kontrol. Salin laporan untuk pemeriksaan lebih lanjut."
+        count("panes") > 0 -> "Header belum dikenali" to "Panel chat terdeteksi. Jika nama terlihat, salin laporan ini untuk memeriksa struktur halaman."
+        else -> "Panel chat belum terdeteksi" to "Pastikan satu chat sudah terbuka dalam mode desktop. Jika terlihat, salin laporan ini."
+    }
+    val location = when {
+        !chosen -> "—"
+        data.optBoolean("inside") -> "Di dalam panel"
+        else -> "Di luar panel"
+    }
+    val timing = if (first == null) "—" else "$first / $last ms"
+    val x = if (chosen) "${data.optInt("x").coerceIn(-100_000, 100_000)} px" else "—"
+    val panel = if (count("paneWidth") > 0)
+        "${data.optInt("paneX").coerceIn(-100_000, 100_000)} / ${count("paneWidth")} px" else "—"
+    return DomReport(summary, hint, listOf(
+        "Baris chat" to count("rows").toString(),
+        "Panel / punya ukuran" to "${count("panes")} / ${count("boxes")}",
+        "Metode" to when {
+            !chosen -> "—"
+            data.optBoolean("fallback") -> "Blok profil"
+            else -> "Penanda header"
+        },
+        "Penanda / tersaring" to "${count("markers")} / ${count("rejected")}",
+        "Blok atas diperiksa" to count("top").toString(),
+        "Avatar / tautan" to "${count("avatars")} / ${count("links")}",
+        "ID / pasangan nama" to "${count("ids")} / ${count("pairs")}",
+        "Kandidat header" to candidates.toString(),
+        "Ditandai tersembunyi" to count("blocked").toString(),
+        "Header terlihat" to count("headers").toString(),
+        "Letak header" to location,
+        "Username unik" to if (unique) "Ya" else "Tidak",
+        "Nama grup terdeteksi" to if (group) "Ya" else "Tidak",
+        "Header terpilih" to "$hits / $samples kali",
+        "Awal / akhir terdeteksi" to timing,
+        "Durasi pemeriksaan" to "$elapsed ms",
+        "Layar / halaman" to "${count("width")} / ${count("layout")} px",
+        "Posisi X / lebar panel" to panel,
+        "Gulir horizontal" to "${count("scroll")} px",
+        "Posisi X header" to x,
+    ))
+}

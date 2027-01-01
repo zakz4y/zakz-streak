@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Zakz Streak</string>
+    <style name="Theme.Zakz" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#101014</item>
+        <item name="android:colorAccent">#FF7957</item>
+    </style>
+</resources>
