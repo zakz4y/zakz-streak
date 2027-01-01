@@ -1,40 +1,49 @@
 package com.zakz.streak
 
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.NotificationManager
 import android.view.View
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import kotlin.coroutines.resume
 
 class DeliveryDeviceTest {
     private val plan = Delivery.create("Halo 🔥 ' \" 👋", RecipientSelection(listOf(
-        Friend("src", "Nama", selected = true, isSource = true),
-        Friend("target", "Nama", selected = true),
-        Friend("group:tim", "Tim", selected = true),
+        Friend("src", "Nama", selected = true),
     )))
     private val document = """
         <!doctype html><meta charset="utf-8">
+        <style>body{height:5000px}aside{height:120px;overflow:auto;width:110px;float:left}
+        main{margin-left:120px}header{height:64px}#list div{height:60px}</style>
+        <aside id="list" data-e2e="chat-list">
+          <div data-e2e="dm-new-conversation-item" onclick="user.innerText='@src'">Nama</div>
+        </aside>
         <main data-e2e="dm-new-chatbox">
           <header><div>Nama</div><span id="user">@src</span></header>
-          <div role="log">@target</div>
+          <div role="log" id="historyList"></div>
           <div data-e2e="dm-new-chat_bottom"><textarea id="draft"></textarea>
-          <button data-e2e="message-send-button" onclick="window.sends++">Kirim</button></div>
+          <button data-e2e="message-send-button" onclick="sendText()">Kirim</button></div>
         </main>
-        <div id="picker" role="dialog" aria-label="Teruskan" data-max-recipients="2" data-selected-count="0" hidden>
-          <div data-e2e="forward-message-preview" id="preview"></div>
-          <label><div>Nama</div><div>@other</div><input type="checkbox" id="other"></label>
-          <label><div>Nama</div><div>@target</div><input type="checkbox" id="target"></label>
-          <label data-type="group"><div>Tim</div><div>5 anggota</div><input type="checkbox" id="team"></label>
-          <button data-e2e="forward-send-button" onclick="window.forwards++">Teruskan</button>
-        </div>
         <script>
-          window.sends=window.forwards=0;
-          preview.textContent = "Halo 🔥 ' \" 👋";
-          picker.addEventListener('change',()=>picker.dataset.selectedCount=picker.querySelectorAll(':checked').length);
+          window.sends=0; window.statusCode='sent';
+          for (let i=0;i<80;i++) list.insertAdjacentHTML('beforeend','<div data-e2e="dm-new-conversation-item">Item '+i+'</div>');
+          function sendText(){
+            window.sends++;
+            const node=document.createElement('div');
+            node.dataset.e2e='message-item';
+            node.dataset.sendStatus=statusCode;
+            node.innerText=draft.value;
+            historyList.appendChild(node);
+            draft.value='';
+          }
         </script>
     """.trimIndent()
 
@@ -61,7 +70,7 @@ class DeliveryDeviceTest {
             }
             try {
                 runBlocking {
-                    withTimeout(25000) {
+                    withTimeout(40000) {
                         ready.await()
                         withContext(Dispatchers.Main) {
                             delay(300)
@@ -79,69 +88,164 @@ class DeliveryDeviceTest {
         }
     }
 
-    @Test fun oneClickThenUncertainStatusSurvivesReopenAndBlocksReplay() = fixture { web, store, bridge ->
-        store.replace(null, plan)
-        bridge.prepare(plan, plan.next())
-        assertEquals("true", web.js("draft.value === preview.textContent"))
-        assertEquals("0", web.js("window.sends"))
-        val pending = bridge.send(plan, plan.next(), store)
-        assertEquals("1", web.js("window.sends"))
-        assertEquals(1, pending.pending.size)
-        assertEquals(pending, DeliveryStore(web.context, "test-delivery").load())
-        assertTrue(runCatching { bridge.send(plan, plan.next(), store) }.isFailure)
-        assertEquals("1", web.js("window.sends"))
-        val forward = pending.resolve(setOf("src"), true)
-        store.replace(pending, forward)
-        web.js("picker.hidden=false")
-        bridge.prepare(forward, forward.next())
-        assertEquals("true", web.js("target.checked && team.checked && !other.checked"))
-        assertEquals("0", web.js("window.forwards"))
-        val next = bridge.send(forward, forward.next(), store)
-        assertEquals("1", web.js("window.forwards"))
-        assertEquals(2, next.pending.size)
-        assertEquals("1", web.js("window.sends"))
-    }
-
-    @Test fun sourceChangesEditorDraftsAndDisabledControlsPreventSending() = fixture { web, store, bridge ->
-        store.replace(null, plan)
-        web.js("draft.value='draft'")
-        assertTrue(runCatching { bridge.prepare(plan, plan.next()) }.exceptionOrNull() is RejectedAction)
-        assertEquals("\"draft\"", web.js("draft.value"))
-        web.js("draft.value=''")
-        bridge.prepare(plan, plan.next())
-        web.js("user.innerText='@different'")
-        assertTrue(runCatching { bridge.send(plan, plan.next(), store) }.exceptionOrNull() is RejectedAction)
-        web.js("user.innerText='@src';document.querySelector('button').disabled=true")
-        assertTrue(runCatching { bridge.send(plan, plan.next(), store) }.exceptionOrNull() is RejectedAction)
-        assertEquals(plan, store.load())
-        assertEquals("0", web.js("window.sends"))
-    }
-
-    @Test fun refusesExtraSelectionsSmallerLimitsAndWrongPreview() = fixture { web, store, bridge ->
-        val forward = plan.reserve(plan.next()).resolve(setOf("src"), true)
-        store.replace(null, forward)
-        web.js("picker.hidden=false;picker.dataset.maxRecipients=1")
-        suspend fun blocked() {
-            assertTrue(runCatching { bridge.prepare(forward, forward.next()) }.exceptionOrNull() is RejectedAction)
-            assertEquals("0", web.js("forwards"))
-        }
-        blocked()
-        web.js("picker.dataset.maxRecipients=2;other.click()")
-        blocked()
-        web.js("other.click();preview.innerText='wrong'")
-        blocked()
-        assertEquals("false", web.js("target.checked || team.checked"))
-        web.js("preview.remove()")
-        blocked()
-        assertEquals(forward, store.load())
-    }
-
-    @Test fun contentEditableAcceptsLiteralEmojiAndMarkup() = fixture { web, store, bridge ->
-        val data = plan.copy(text = "🔥 <b>Halo</b> \" ' ; window.sends++")
+    private suspend fun runPlan(store: DeliveryStore, bridge: DeliveryBridge, data: Delivery = plan): Delivery {
         store.replace(null, data)
+        QueueRunner(store, bridge, { true }, {}, {}).run(data)
+        return requireNotNull(store.load())
+    }
+
+    @Test fun sendAndVerifyNewOutgoingReceipt() = fixture { web, store, bridge ->
+        val report = runPlan(store, bridge)
+        assertTrue(report.log.toString(), report.complete)
+        assertEquals("1", web.js("sends"))
+        assertEquals(report, DeliveryStore(web.context, "test-delivery").load())
+        assertTrue(runCatching { QueueRunner(store, bridge, { true }, {}, {}).run(plan) }.isFailure)
+        assertEquals("1", web.js("sends"))
+    }
+
+    @Test fun captchaAndLimitStopBeforeChangingDraft() = fixture { web, store, bridge ->
+        web.js("document.body.insertAdjacentHTML('beforeend','<div role=alert id=captcha>Captcha</div>')")
+        val blocked = runPlan(store, bridge)
+        assertEquals(Outcome.NEEDS_RETRY, blocked.blocked?.outcome)
+        assertTrue(blocked.blocked!!.note.contains("verifikasi"))
+        store.replace(blocked, null)
+        web.js("captcha.outerHTML='<div role=alert>Too many requests</div>'")
+        assertTrue(runPlan(store, bridge).blocked!!.note.contains("Batas"))
+        assertEquals("true", web.js("sends===0 && draft.value===''"))
+    }
+
+    @Test fun wrongIdentityDraftAndDisabledButtonNeverSend() = fixture { web, store, bridge ->
+        web.js("draft.value='existing'")
+        val draft = runPlan(store, bridge)
+        assertEquals("\"existing\"", web.js("draft.value"))
+        assertNotNull(draft.blocked)
+        web.js("draft.value='';document.querySelector('button').disabled=true")
+        store.replace(draft, null)
+        val disabled = runPlan(store, bridge)
+        assertNotNull(disabled.blocked)
+        web.js("document.querySelector('button').disabled=false;user.innerText='@other';list.remove()")
+        store.replace(disabled, null)
+        assertNotNull(runPlan(store, bridge).blocked)
+        assertEquals("0", web.js("sends"))
+    }
+
+    @Test fun contentEditableAcceptsLiteralEmojiAndMarkup() = fixture { web, _, bridge ->
+        val text = "🔥 <b>Halo</b> \" ' ; window.sends++"
         web.js("""draft.outerHTML='<div id="edit" style="height:40px" contenteditable="true"></div>'""")
-        bridge.prepare(data, data.next())
+        bridge.prepare(plan.next!!, text) {}
         assertEquals("true", web.js("edit.innerText.includes('🔥') && !edit.querySelector('b')"))
-        assertEquals("0", web.js("window.sends"))
+        web.js("user.innerText='@changed'")
+        assertTrue(runCatching { bridge.submit(plan.next!!, text) }.isFailure)
+        assertEquals("0", web.js("sends"))
+    }
+
+    @Test fun missingReceiptNeverRetriesOrAdvances() = fixture { web, store, bridge ->
+        web.js("window.statusCode='sending'")
+        val queued = plan.copy(targets = plan.targets + Destination("next", "Someone"))
+        val report = runPlan(store, bridge, queued)
+        assertEquals(Outcome.NEEDS_RETRY, report.targets.first().outcome)
+        assertEquals(Outcome.PENDING, report.targets.last().outcome)
+        assertNull(report.next)
+        assertEquals("1", web.js("sends"))
+    }
+
+    @Test fun explicitFailurePausesAndCanBeRetriedOnlyManually() = fixture { web, store, bridge ->
+        web.js("window.statusCode='failed'")
+        val failed = runPlan(store, bridge)
+        assertEquals(Outcome.FAILED, failed.blocked?.outcome)
+        val retry = failed.update("src", Outcome.PENDING, "retry")
+        store.replace(failed, retry)
+        assertEquals("1", web.js("sends"))
+        web.js("window.statusCode='sent'")
+        QueueRunner(store, bridge, { true }, {}, {}).run(retry)
+        assertTrue(store.load()!!.complete)
+        assertEquals("2", web.js("sends"))
+    }
+
+    @Test fun layoutLockKeepsSidebarScrollableAndRestoresOriginalDocument() = fixture { web, _, bridge ->
+        val script = web.context.assets.open("viewport.js").bufferedReader().use { it.readText() }
+        web.js("$script\n(true)")
+        web.js("scrollTo(0,400);list.scrollTop=360;user.innerText='@other'")
+        delay(200)
+        assertEquals("true", web.js("scrollY===0 && list.scrollTop===360 && document.documentElement.scrollHeight<=innerHeight+1"))
+        bridge.prepare(plan.next!!, plan.messages.first()) {}
+        assertEquals("true", web.js("scrollY===0 && list.scrollTop===0 && user.innerText==='@src'"))
+        web.js("$script\n(false)")
+        assertEquals("true", web.js("document.body.scrollHeight>=5000 && !document.querySelector('[data-zakz-layout]')"))
+    }
+
+    @Test fun migratePendingAndUncertain050Results() = fixture { _, store, _ ->
+        val legacy = """{"text":"🔥","targets":[{"key":"src","label":"N","outcome":"SENT"},{"key":"b","label":"B","outcome":"CHECK"},{"key":"c","label":"C","outcome":"WAITING"}]}"""
+        store.prefs.edit().putString("session", legacy).apply()
+        val read = store.load()!!
+        assertEquals(1, read.sent)
+        assertEquals("b", read.blocked!!.key)
+        assertNull(read.next)
+        assertEquals("c", read.update("b", Outcome.SENT, "confirmed").next!!.key)
+    }
+
+    @Test fun navigationBeforeCommitLeavesCurrentContactBlocked() = fixture { web, store, bridge ->
+        store.replace(null, plan)
+        val run = CoroutineScope(currentCoroutineContext()).launch {
+            QueueRunner(store, bridge, { true }, {}, {}).run(plan)
+        }
+        while (web.js("draft.value.length") == "0") delay(25)
+        run.cancel(PageInterrupted("Halaman dimuat ulang"))
+        run.join()
+        assertEquals(Outcome.NEEDS_RETRY, store.load()!!.blocked?.outcome)
+        assertEquals("0", web.js("sends"))
+    }
+
+    // Opt in only on a disposable emulator with the exact synthetic inbox,
+    // a blank plan, and POST_NOTIFICATIONS granted by the test harness.
+    @Test fun foregroundNotificationPausesResumesAndStopsAfterHome() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("queueFixture") == "true")
+        fixture { web, _, _ ->
+            val ctx = web.context
+            val choices = RecipientSelection(FriendsDb.dao(ctx).observe().first())
+            val live = DeliveryStore(ctx)
+            assertNull(live.load())
+            val queue = Delivery.create("Halo", choices)
+            assertEquals(listOf("arya.uji", "bunga_uji", "group:klub baca", "group:tim pagi 🔥",
+                "raka_uji", "tara.uji"), queue.targets.map { it.key })
+            val manager = ctx.getSystemService(NotificationManager::class.java)
+            suspend fun press(label: String) {
+                withTimeout(5000) {
+                    while (true) {
+                        val button = manager.activeNotifications.flatMap { it.notification.actions.orEmpty().asList() }
+                            .firstOrNull { it.title.toString() == label }
+                        if (button != null) {
+                            button.actionIntent.send()
+                            break
+                        }
+                        delay(25)
+                    }
+                }
+            }
+            web.js("user.innerText='@arya.uji';window.statusCode='sending'")
+            live.replace(null, queue)
+            try {
+                QueueService.begin(web, queue)
+                assertTrue(QueueService.status, QueueService.active)
+                press("Jeda")
+                while (!QueueService.paused) delay(25)
+                delay(1000)
+                assertEquals("0", web.js("sends"))
+                assertTrue((ctx as Activity).moveTaskToBack(true))
+                delay(600)
+                press("Lanjut")
+                while (web.js("sends") != "1") delay(50)
+                press("Stop")
+                while (QueueService.active) delay(25)
+                assertEquals("1", web.js("sends"))
+                assertEquals("arya.uji", live.load()!!.blocked?.key)
+            } finally {
+                QueueService.command(QueueService.STOP)
+                withContext(NonCancellable) {
+                    withTimeout(4000) { while (QueueService.active) delay(50) }
+                    live.replace(live.load(), null)
+                }
+            }
+        }
     }
 }

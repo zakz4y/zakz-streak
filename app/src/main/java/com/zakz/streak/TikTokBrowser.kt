@@ -106,14 +106,17 @@ class TikTokBrowser : ComponentActivity() {
     }
 
     private fun disposePage() {
-        page.view?.let(ProbeService::detach)
+        page.view?.let {
+            QueueService.interrupt(it, "Halaman ditutup")
+            ProbeService.detach(it)
+        }
         root.removeAllViews()
         page.viewport?.removeAllViews()
         page.view?.destroy()
     }
 
     override fun onPause() {
-        page.view?.onPause()
+        page.view?.takeUnless(QueueService::owns)?.onPause()
         if (page.view != null) lifecycleScope.launch(Dispatchers.IO) {
             CookieManager.getInstance().flush()
         }
@@ -166,7 +169,7 @@ private fun Toolbar(
                 }, style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            ProbeButton(web)
+            if (!QueueService.active) ProbeButton(web)
             Box {
                 IconButton(onClick = { showRoutes = true }) {
                     Icon(Icons.Default.MoreVert, "Menu halaman")
@@ -174,16 +177,16 @@ private fun Toolbar(
                 DropdownMenu(expanded = showRoutes, onDismissRequest = { showRoutes = false }) {
                     DropdownMenuItem(
                         text = { Text("Pindai teman") },
-                        enabled = web != null && !ProbeService.report.active,
+                        enabled = web != null && !ProbeService.report.active && !QueueService.active,
                         onClick = { showRoutes = false; scanning = true },
                     )
                     DropdownMenuItem(
                         text = { Text("Diagnostik DOM") },
-                        enabled = web != null && !ProbeService.report.active,
+                        enabled = web != null && !ProbeService.report.active && !QueueService.active,
                         onClick = { showRoutes = false; diagnosing = true },
                     )
                     if (page.viewport?.fitted == true && web != null) {
-                        DropdownMenuItem(text = { Text("Pesan & forward") }, enabled = !ProbeService.report.active,
+                        DropdownMenuItem(text = { Text("Antrean pesan") }, enabled = !ProbeService.report.active,
                             onClick = { showRoutes = false; onDelivery() })
                         DropdownMenuItem(text = { Text("Pas ke layar") }, onClick = {
                             showRoutes = false
@@ -207,10 +210,14 @@ private fun Toolbar(
                 }
             }
         }
-        if (delivery && web != null && page.viewport?.fitted == true) {
+        if ((delivery || QueueService.active) && web != null && page.viewport?.fitted == true) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Pesan & forward", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                TextButton(onClick = onDelivery, enabled = !ProbeService.report.active) { Text("Lanjut") }
+                Text(when {
+                    QueueService.paused -> "Antrean dijeda"
+                    QueueService.active -> QueueService.status
+                    else -> "Antrean pesan"
+                }, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 2)
+                TextButton(onClick = onDelivery, enabled = !ProbeService.report.active) { Text(if (QueueService.active) "Kontrol" else "Lanjut") }
             }
         }
         val error = page.error
@@ -313,6 +320,7 @@ private class TikTokPage(val startUrl: String) : WebViewClient() {
     }
 
     override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+        QueueService.interrupt(view, "Halaman dimuat ulang")
         ProbeService.detach(view)
         val current = ++navigation
         if (TikTokSite.isLoginPage(url)) view.postDelayed({ checkLogin(view, current) }, 12000)
@@ -328,9 +336,18 @@ private class TikTokPage(val startUrl: String) : WebViewClient() {
         }
     }
 
+    override fun onPageFinished(view: WebView, url: String) {
+        if (view === this.view && error == null) viewport?.applyLayout()
+    }
+
     // TikTok can switch from login to Messages without replacing the document.
     override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
-        if (view === this.view && TikTokSite.trustedHost(url) != null) viewport?.showRoute(url)
+        if (view !== this.view) return
+        if (isReload || !TikTokSite.isMessagesPage(url)) QueueService.interrupt(view, "Halaman Pesan berubah")
+        if (TikTokSite.trustedHost(url) != null) {
+            viewport?.showRoute(url)
+            viewport?.applyLayout()
+        }
     }
 
     override fun onReceivedError(view: WebView, request: WebResourceRequest, cause: WebResourceError) {
@@ -346,16 +363,24 @@ private class TikTokPage(val startUrl: String) : WebViewClient() {
     }
 
     override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+        if (response.statusCode == 429 && TikTokSite.trustedHost(request.url.toString()) != null)
+            QueueService.interrupt(view, "TikTok membatasi permintaan (429). Tunggu sebelum mencoba lagi.")
         if (request.isForMainFrame) fail("TikTok mengembalikan kode HTTP " + response.statusCode +
             ". Coba lagi nanti atau ganti mode tampilan.")
     }
 
     override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
         fail("WebView berhenti. Muat kembali halaman TikTok.")
+        if (this.view === view) {
+            viewport?.removeView(view)
+            viewport = null
+            view.destroy()
+        }
         return true
     }
 
     private fun fail(message: String) {
+        view?.let { QueueService.interrupt(it, message) }
         view?.let(ProbeService::detach)
         view?.visibility = android.view.View.GONE
         error = message

@@ -1,56 +1,58 @@
-# Zakz Streak · 0.5.0
+# Zakz Streak · 0.6.0
 
-[Unduh APK Android 0.5.0](https://github.com/zakz4y/zakz-streak/releases/download/v0.5.0/Zakz-Streak-0.5.0-debug.apk) · [Catatan rilis dan SHA-256](https://github.com/zakz4y/zakz-streak/releases/tag/v0.5.0)
+[Unduh APK Android 0.6.0](https://github.com/zakz4y/zakz-streak/releases/download/v0.6.0/Zakz-Streak-0.6.0-debug.apk) · [Catatan rilis dan SHA-256](https://github.com/zakz4y/zakz-streak/releases/tag/v0.6.0)
 
-Pasang APK debug di atas 0.4.0 tanpa menghapus data. Pilihan penerima dan chat sumber tetap tersimpan.
+## Antrean pesan langsung
 
-## Batch 5 · Pesan dan forward
+Versi ini mengganti forward dengan pengiriman per chat di WebView desktop. Setiap sesi dimulai oleh pengguna dan berakhir saat daftar selesai, terjadi kesalahan, atau pengguna menghentikannya. Tidak ada penjadwalan harian. Gunakan hanya untuk kontak yang setuju menerima pesan dan ikuti batas yang berlaku di TikTok.
 
-Pengiriman di versi ini dilakukan di layar dengan konfirmasi pengguna. Pilih teman atau grup yang bersedia menerima pesan. Mulailah dengan satu chat sumber dan satu penerima tambahan. Tidak ada penjadwalan harian pada versi ini.
+1. Perbarui 0.5.0 tanpa menghapus data. Buka **Kelola penerima** dan pilih kontak. **Urutan pertama** bersifat opsional. Chat sumber lama otomatis berada di depan daftar. Periksa rencana lama sebelum mulai, terutama penerima yang masih menunggu konfirmasi.
+2. Di **Antrean pesan**, ketik satu pesan atau aktifkan **Variasi bergiliran**. Dalam mode variasi, setiap baris unik menjadi satu pilihan. Pesan dibagikan sesuai urutan antrean dan tetap sama saat dicoba ulang.
+3. Pilih ukuran batch 5–8 chat (awal 5) dan tambahan jeda 0, 15, 30 atau 60 detik. Jeda acak antarkontak 3–8 detik tetap berlaku di batas batch. Contohnya, dengan tambahan 15 detik, setelah kontak kelima aplikasi menunggu 18–23 detik sebelum memproses kontak keenam. Tidak ada jeda setelah penerima terakhir.
+4. Ketuk **Simpan antrean**, lalu periksa setiap penerima dan teksnya. Buka **Pesan TikTok**, pastikan akun TikTok yang masuk benar, tunggu sidebar dimuat, lalu ketuk **Lanjut → Mulai antrean → Mulai kirim**. Izinkan notifikasi. Konfirmasi ini mengizinkan pengiriman sungguhan ke seluruh daftar yang masih menunggu. Membuka chat bisa menandainya sudah dibaca.
+5. Tekan Home jika ingin berpindah aplikasi. Gunakan **Jeda/Lanjut** atau **Stop** melalui notifikasi atau panel **Kontrol**. Menjeda tidak menarik kembali pesan yang telanjur dikirim. Hindari menavigasi halaman atau mengganti akun saat antrean berjalan.
+6. Jika antrean terhenti, buka **Log status**. Selesaikan verifikasi atau tunggu pembatasan berakhir. Periksa chat terakhir. Pilih **Sudah terkirim** bila sudah terkirim atau **Coba lagi** jika pesan belum terkirim. Konfirmasi lalu pilih **Mulai antrean** kembali. Membuat antrean baru menghapus laporan lama dan bisa mengirim ulang ke orang yang sama.
 
-### Mengirim ke sumber
+### Tampilan dengan data contoh
 
-1. Buka **Kelola penerima**. Centang kontak, pilih **Chat sumber**, lalu tinjau identitasnya.
-2. Kembali ke beranda dan pilih **Pesan & forward**. Tulis teks atau emoji, lalu pilih **Simpan rencana**. Periksa daftar kontak. Menyimpan belum mengirim apa pun.
-3. Ketuk **Buka Pesan TikTok**. Mode desktop digunakan untuk alur ini. Periksa akun TikTok yang aktif dan buka chat sumber yang dipilih.
-4. Ketuk **Lanjut → Isi dan periksa pesan**. Aplikasi memeriksa identitas dan mengisi editor jika kosong. Draf lain tidak ditimpa. Ketuk **Kirim ke chat sumber** hanya jika isi dan tujuannya benar. Tombol ini dapat mengirim pesan sungguhan.
-5. Kembali ke TikTok dan cek hasilnya. Buka **Lanjut**, lalu tandai **Terkirim** atau **Gagal**. Status **Perlu konfirmasi** mencegah percobaan berikutnya sampai hasilnya jelas. Laporan mengandalkan pemeriksaan pengguna dan tidak membuktikan pesan diterima atau dibaca.
+| Pengaturan pesan | Antrean setelah dibuka ulang | Panduan baterai |
+| --- | --- | --- |
+| ![Variasi dan ukuran batch](docs/pesan-0.6.0.png) | ![Pratinjau per penerima](docs/antrean-0.6.0.png) | ![Panduan HyperOS di emulator](docs/hyperos-0.6.0.png) |
 
-### Meneruskan pesan
+### Status per kontak
 
-1. Setelah sumber dikonfirmasi, tekan lama pesan yang benar di TikTok dan pilih **Teruskan**. Buka **Lanjut** di bilah aplikasi. Panel juga tersedia lewat **⋮ → Pesan & forward** pada halaman Pesan mode desktop.
-2. Periksa daftar dan gunakan **−** atau **+** untuk menyesuaikan jumlah. Batas aplikasi adalah 10 per kelompok. Batas dan izin TikTok tetap berlaku. Chat sumber dan kontak yang sudah dikonfirmasi tidak disertakan.
-3. Ketuk **Siapkan forward**. Jika aplikasi menemukan pilihan yang cocok, jumlah yang bisa diperiksa, dan pratinjau teks yang tepat, tinjau lagi sebelum menekan **Teruskan ke … penerima**. Hentikan jika ada pembatasan, nama grup yang meragukan, atau penerima tambahan.
-4. Jika tampilan TikTok tidak dikenali, periksa langsung di TikTok. Setelah mengirim sendiri lewat TikTok, gunakan **Catat hasil manual** hanya untuk daftar yang sama. Pencatatan tidak menekan tombol kirim.
-5. Konfirmasikan hasil masing-masing penerima. Jika baru sebagian berhasil, tandai satu per satu. **Siapkan ulang yang gagal** mengembalikan kontak gagal ke antrean tanpa langsung mengirim. Bila ragu, biarkan status menunggu dan periksa di TikTok.
-
-### Penyimpanan dan batasan
-
-- Aplikasi menyimpan satu rencana lokal berisi teks buatan pengguna, identitas tujuan, dan status. Data tetap tersedia setelah proses Android berhenti. Rencana tidak terikat pada akun TikTok tertentu. Periksa akun aktif sebelum bertindak.
-- Mengubah sumber atau daftar penerima menghalangi pengiriman dari rencana lama. **Buat pesan baru** menghapus rencana dan laporan sebelumnya setelah konfirmasi. Perlindungan duplikat berlaku dalam satu rencana. Hapus rencana terpisah dari daftar kontak.
-- Nama grup bisa sama dan harus diperiksa manual. Perubahan tampilan TikTok dapat membuat editor, pratinjau, tombol, atau penerima tidak dikenali. Jika TikTok menolak pengiriman, ikuti batasan yang ditampilkan.
-- Alur diuji menggunakan halaman tiruan di emulator dengan akses jaringan WebView diblokir. Pengiriman ke akun TikTok asli belum diuji.
-
-### Jika tombol kirim belum muncul
-
-Periksa apakah chat sumber yang terbuka sesuai dengan rencana. Untuk forward, pastikan jendela **Teruskan** masih terbuka. Jika pengiriman sebelumnya berstatus **Perlu konfirmasi**, periksa hasilnya di TikTok sebelum mencoba lagi. Saat melaporkan masalah, cukup sertakan versi aplikasi, tahap terakhir, dan teks kesalahan yang sudah disamarkan. Jangan sertakan isi chat atau identitas penerima.
-
-### Pratinjau dengan kontak contoh
-
-| Menulis pesan | Rencana setelah aplikasi dibuka lagi |
+| Status lokal | Arti dan transisi |
 | --- | --- |
-| ![Pesan dengan emoji](docs/pesan-0.5.0.png) | ![Chat sumber dan status per penerima](docs/rencana-0.5.0.png) |
+| `pending` | Menunggu giliran. Aplikasi memeriksa identitas, izin, draf dan tombol. |
+| `needs_retry` | Status pengaman yang disimpan sebelum klik kirim. Tetap tertahan bila hasil belum jelas, halaman berubah, muncul CAPTCHA, pembatasan atau kesalahan DOM. |
+| `failed` | TikTok melaporkan kegagalan. Sama seperti `needs_retry`, status ini menghentikan antrean sampai pengguna memilih `pending` atau `sent` secara manual. |
+| `sent` | Ada penanda terkirim pada pesan keluar baru dengan teks yang cocok, atau pengguna sudah mengonfirmasinya. Tidak dikirim ulang dalam antrean yang sama. Status ini tidak membuktikan pesan dibaca. |
 
-### Pengujian 0.5.0
+Satu antrean, teks, identitas penerima dan 300 peristiwa terakhir disimpan di penyimpanan privat aplikasi. Log mencatat waktu, tujuan dan status. Aplikasi tidak mengunggah log. Antrean lokal tidak terikat ke akun TikTok yang sedang login. Jika pengirim atau pilihan berubah, periksa kembali sebelum melanjutkan.
 
-Seluruh 32 tes unit dan 21 tes perangkat lulus. Di emulator Android 15, pembaruan dari 0.4.0 mempertahankan pilihan penerima dan sumber. Rencana berisi emoji masih tersedia setelah aplikasi dihentikan dan dibuka ulang. Pengujian mencakup pembagian 30 penerima tambahan menjadi tiga kelompok, perlindungan draf, dan pencegahan kirim ulang saat status belum jelas. Android Lint memberikan tujuh saran pembaruan dependensi tanpa error.
+### Android dan HyperOS
+
+Buka **Antrean pesan → Pengaturan latar belakang · HyperOS** untuk melihat mode hemat daya, optimasi baterai Android, dan pembatasan latar belakang yang dilaporkan sistem. Di Xiaomi atau POCO, coba **Info aplikasi → Penghemat baterai → Tanpa batasan** dan kunci aplikasi di Recent Apps jika tersedia. Nama menu bergantung pada perangkat. Kunci Recent Apps tidak dapat dideteksi secara andal dari aplikasi. Pengaturan ini dapat menambah konsumsi baterai dan tidak menjamin proses tetap hidup. Lihat [fitur POCO X7 Pro](https://www.mi.com/global/support/faq/details/KA-522489/) dan [panduan kunci aplikasi Xiaomi](https://www.mi.com/global/support/faq/details/KA-524441/).
+
+### Arsitektur
+
+- [QueueService](app/src/main/java/com/zakz/streak/QueueService.kt) menjalankan satu sesi dari layar aktif menggunakan [foreground service jenis specialUse](https://developer.android.com/develop/background-work/services/fgs/service-types#special-use) dengan notifikasi. Tidak ada restart otomatis. [TikTokBrowser](app/src/main/java/com/zakz/streak/TikTokBrowser.kt) mempertahankan WebView yang sama selama sesi. Reload, HTTP 429 dari TikTok, halaman ditutup, atau renderer hilang menghentikan sesi. Jika proses dimatikan total, status terakhir yang sudah disimpan tetap berlaku.
+- [viewport.js](app/src/main/assets/viewport.js) memasang CSS khusus halaman Pesan saat daftar terdeteksi, mengukur ulang saat ukuran berubah, dan membatasi gulir ke sidebar serta isi percakapan. CSS dilepas saat keluar dari halaman Pesan. [MessageViewport](app/src/main/java/com/zakz/streak/MessageViewport.kt) mengatur lebar desktop 1280 piksel CSS di layar sempit.
+- [QueueRunner](app/src/main/java/com/zakz/streak/QueueRunner.kt) mengatur jeda dan penyimpanan [status](app/src/main/java/com/zakz/streak/Delivery.kt). [DeliveryBridge](app/src/main/java/com/zakz/streak/DeliveryBridge.kt) menjalankan [delivery.js](app/src/main/assets/delivery.js) untuk menemukan baris, memastikan header lewat [scan.js](app/src/main/assets/scan.js), mengisi editor yang kosong dan memeriksa hasil. Aplikasi membandingkan teks dengan elemen pesan baru di halaman. Hasil JavaScript yang dikembalikan ke antrean berupa kode status.
+- Nama tampilan hanya membantu menemukan chat pribadi. Pengiriman membutuhkan kecocokan @username di header. Grup perlu nama dan penanda grup. Nama grup ganda, label berubah, virtualisasi daftar, atau penanda kirim yang berbeda bisa memerlukan pemeriksaan langsung. Jika tujuan sulit ditemukan, buka chat yang benar secara manual sebelum mencoba lagi.
+
+### Pengujian 0.6.0
+
+32 tes unit dan 27 tes perangkat lulus. Pengujian Android 15 memakai emulator dengan kontak contoh dan halaman lokal yang memblokir jaringan WebView. Cakupannya termasuk penguncian halaman, pengguliran sidebar oleh skrip, status yang belum pasti, perubahan header, CAPTCHA, penolakan kirim, migrasi data dan kontrol notifikasi setelah Home. Tes khusus notifikasi menggunakan argumen `queueFixture=true`, izin notifikasi, antrean kosong dan enam kontak tiruan sesuai [DeliveryDeviceTest](app/src/androidTest/java/com/zakz/streak/DeliveryDeviceTest.kt). Jalankan hanya di emulator uji.
+
+Belum ada pengujian kirim ke TikTok asli atau pengujian di POCO fisik. Tampilan halaman sebenarnya bisa berbeda. Jika perlu melaporkan masalah, bagikan versi aplikasi, tahap terakhir, dan keterangan status yang telah disamarkan tanpa identitas atau isi chat.
 
 ## Batch 4 · Kelola penerima
 
 1. Buka **Kelola penerima**. Jika daftar kosong, buka Pesan dan ikuti langkah **Pindai teman** di bawah.
 2. Cari nama, @username, atau nama grup. Centang kontak satu per satu atau gunakan **Pilih semua**. Saat pencarian atau filter aktif, **Pilih hasil** dan **Batal pilih** hanya berlaku untuk hasil di layar. Pilihan tersimpan otomatis.
-3. Ketuk **Chat sumber** untuk memilih salah satu penerima. Bintang menandai sumber. Sumber dihitung satu kali dan otomatis dilepas jika kontak itu tidak lagi dicentang.
-4. Buka **Tinjau** untuk memeriksa daftar penerima dan sumber. Periksa nama grup secara manual, terutama jika ada dua grup dengan nama sama.
+3. Jika perlu, ketuk **Urutan pertama**. Bintang menandai penerima pertama dan otomatis hilang jika kontak itu tidak lagi dicentang.
+4. Buka **Tinjau** untuk memeriksa daftar penerima dan urutannya. Periksa nama grup secara manual, terutama jika ada dua grup dengan nama sama.
 5. Untuk mengecek ulang, pilih **Pindai ulang → ⋮ → Pindai teman**. Tinjau peringatan sebelum menyimpan. Memilih **Ganti seluruh daftar lokal** menghapus semua kontak yang tidak ada dalam hasil beserta pilihannya.
 
 ### Pratinjau dengan kontak contoh

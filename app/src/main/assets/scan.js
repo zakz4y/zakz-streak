@@ -245,8 +245,7 @@
         };
     }
 
-    // A forward picker can overlay the source. Only read the conversation
-    // header behind it, never a recipient from the picker as the source.
+    // Reuse the same identity checks immediately before each delivery action.
     if (command === 'deliveryHeader') return isMessages ? header() : {error:'changed'};
 
     if (command === 'header' || command === 'open' || command === 'top') {

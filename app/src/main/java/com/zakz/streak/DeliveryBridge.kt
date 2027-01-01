@@ -2,7 +2,6 @@ package com.zakz.streak
 
 import android.webkit.WebView
 import kotlinx.coroutines.*
-import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.coroutines.resume
 
@@ -18,87 +17,81 @@ internal class DeliveryBridge private constructor(
                 throw PageUnavailable("Masuk ke TikTok dan buka halaman Pesan.")
             val script = withContext(Dispatchers.IO) {
                 fun read(name: String) = web.context.assets.open(name).bufferedReader().use { it.readText() }
-                // Evaluate header and action in one JS turn, including at commit.
                 "((request) => ${read("delivery.js")}\n(request, () => (\n${read("scan.js")}\n('deliveryHeader', -1))))"
             }
             return DeliveryBridge(web, script) {
-                ready() && web.isAttachedToWindow && web.url == origin
+                ready() && web.isAttachedToWindow && TikTokSite.sameScanPage(origin, web.url.orEmpty())
             }
         }
     }
 
-    private suspend fun run(action: String, plan: Delivery, batch: List<Destination>, previous: Int = -1): String {
+    private suspend fun run(action: String, row: Destination, text: String, first: Boolean = false): String {
         currentCoroutineContext().ensureActive()
-        if (!ready()) throw PageUnavailable("Halaman berubah. Periksa chat sumber.")
-        val input = JSONObject().put("action", action).put("source", plan.source.key)
-            .put("text", plan.text).put("keys", JSONArray(batch.map { it.key }))
-            .put("forward", plan.forwarding).put("previous", previous)
+        if (!ready()) throw PageUnavailable("WebView berubah. Buka kembali halaman Pesan.")
+        val input = JSONObject().put("action", action).put("key", row.key).put("label", row.label)
+            .put("text", text).put("first", first)
         val raw = withTimeoutOrNull(4500) {
             suspendCancellableCoroutine<String> { c ->
                 web.evaluateJavascript("$script\n($input)") { if (c.isActive) c.resume(it ?: "null") }
             }
-        } ?: throw PageUnavailable("WebView tidak merespons. Periksa langsung di TikTok.")
-        if (!ready()) throw PageUnavailable("Halaman berubah. Periksa langsung di TikTok.")
-        val result = runCatching { JSONObject(raw) }.getOrNull()
-            ?: throw PageUnavailable("Struktur halaman belum dikenali. Periksa langsung di TikTok.")
-        val code = result.optString("code")
-        val message = when (code) {
-            "ok", "staged", "clicked" -> return code
-            "selecting" -> return result.getInt("count").toString()
-            "source" -> "Buka chat sumber ${plan.source.identity}. Pastikan nama dan akun TikTok sudah benar."
-            "overlay" -> "Tutup jendela lain di TikTok sebelum mengisi pesan."
-            "editor" -> "Kolom pesan tidak tersedia. Periksa chat dan izin pesan di TikTok."
+        } ?: throw PageUnavailable("WebView tidak merespons. Periksa chat.")
+        if (!ready()) throw PageUnavailable("Halaman berubah. Periksa chat.")
+        val code = runCatching { JSONObject(raw).getString("code") }.getOrNull()
+        val note = when (code) {
+            "ready", "opened", "scroll", "target", "staged", "clicked", "waiting", "sent" -> return code
+            "captcha" -> "TikTok meminta verifikasi. Selesaikan di TikTok."
+            "limit" -> "Batas pengiriman TikTok. Tunggu sampai pembatasan berakhir."
+            "failed" -> "TikTok melaporkan kegagalan kirim."
+            "overlay" -> "Tutup dialog TikTok sebelum melanjutkan."
+            "editor" -> "Kolom pesan tidak dikenali. Periksa izin dan tampilan chat."
             "draft" -> "Ada draf lain di TikTok. Draf tidak ditimpa."
-            "text" -> "Isi editor tidak cocok dengan pesan yang disimpan."
-            "picker" -> "Di chat sumber, tekan lama pesan yang benar dan pilih Teruskan di TikTok."
-            "limit" -> "TikTok menampilkan batas ${result.optInt("limit")} penerima. Kurangi jumlah terlebih dahulu."
-            "extra" -> "Ada pilihan tambahan atau jumlah tidak cocok. Kosongkan pilihan di TikTok lalu periksa lagi."
-            "missing" -> "Hanya ${result.optInt("count")} dari ${batch.size} identitas terbaca. Periksa daftar di TikTok."
-            "ambiguous" -> "Ada identitas ganda. Periksa akun dan nama grup langsung di TikTok."
-            "disabled" -> "Kontrol dinonaktifkan oleh TikTok. Periksa batas atau izin di TikTok."
-            "manual" -> "Pratinjau atau jumlah belum bisa diverifikasi. Periksa pesan dan semua penerima di TikTok sebelum mengirim sendiri."
-            "controls", "button" -> "Kontrol belum dikenali. Periksa pilihan dan selesaikan langsung di TikTok."
-            "changed", "targets", "preview", "page" -> "Isi, halaman atau penerima berubah. Periksa lagi sebelum mengirim."
-            else -> throw PageUnavailable("Hasil belum diketahui. Periksa langsung di TikTok.")
+            "missing" -> "Kontak belum ditemukan. Buka chat yang sesuai secara manual."
+            "ambiguous" -> "Nama ganda. Buka sendiri chat yang sesuai."
+            "disabled" -> "Tombol kirim tidak dikenali atau dinonaktifkan."
+            else -> "Halaman atau isi editor berubah. Periksa chat."
         }
-        throw RejectedAction(message)
+        throw RejectedAction(note, code == "failed")
     }
 
-    suspend fun prepare(plan: Delivery, batch: List<Destination>) {
-        require(batch.isNotEmpty() && batch == plan.next(batch.size))
-        check(run("check", plan, batch) == "ok")
-        delay(if (plan.source.group) GROUP_SETTLE_MS else 150)
-        // Toggle at most one checkbox per frame. A picker that isn't updating
-        // stops instead of toggling the same recipient a second time.
-        var previous = -1
-        repeat(batch.size + 1) {
-            val state = run("stage", plan, batch, previous)
-            if (state.toIntOrNull() != null) {
-                previous = state.toInt()
-                delay(280)
-            } else {
-                if (state == "staged") delay(400)
-                check(run("verify", plan, batch) == "ok")
-                return
+    suspend fun prepare(row: Destination, text: String, gate: suspend () -> Unit) {
+        var located = false
+        for (i in 0..30) {
+            gate()
+            when (run("locate", row, text, i == 0)) {
+                "scroll" -> delay(350)
+                "ready", "opened" -> { located = true; break }
+                else -> throw PageUnavailable()
             }
         }
-        throw RejectedAction("Pilihan belum stabil. Periksa langsung di TikTok.")
+        if (!located) throw RejectedAction("Kontak belum termuat. Buka chat secara manual.")
+        var hits = 0
+        for (i in 1..18) {
+            delay(200)
+            gate()
+            hits = if (run("check", row, text) == "ready") hits + 1 else 0
+            if (hits >= (if (row.group) 5 else 2)) break
+        }
+        if (hits < (if (row.group) 5 else 2)) throw RejectedAction("Identitas chat tidak dapat dipastikan.")
+        gate()
+        check(run("stage", row, text) == "staged")
+        delay(450)
+        gate()
+        if (run("verify", row, text) != "ready") throw RejectedAction("Tujuan berubah.")
     }
 
-    suspend fun send(plan: Delivery, batch: List<Destination>, store: DeliveryStore): Delivery {
-        val pending = plan.reserve(batch)
-        check(run("verify", plan, batch) == "ok")
-        // Durably block retry before the one and only submit. Only roll back
-        // a definite rejection before click, never an unknown WebView result.
-        store.replace(plan, pending)
-        try {
-            check(run("commit", plan, batch) == "clicked")
-        } catch (e: RejectedAction) {
-            store.replace(pending, plan)
-            throw e
+    suspend fun submit(row: Destination, text: String) {
+        if (run("commit", row, text) != "clicked") throw RejectedAction("Tujuan berubah sebelum kirim.")
+        // Once submitted, finish reading the result even if the user requests a pause.
+        repeat(16) {
+            delay(500)
+            when (run("receipt", row, text)) {
+                "sent" -> return
+                "waiting" -> Unit
+                else -> throw RejectedAction("Chat berubah setelah kirim. Periksa hasilnya.")
+            }
         }
-        return pending
+        throw RejectedAction("Belum ada tanda terkirim yang jelas. Periksa chat sebelum mencoba lagi.")
     }
 }
 
-internal class RejectedAction(val reason: String) : Exception()
+internal class RejectedAction(val reason: String, val failed: Boolean = false) : Exception(reason)

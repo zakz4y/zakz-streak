@@ -10,7 +10,7 @@ internal data class DomReport(
     val metrics: List<Pair<String, String>>,
 ) {
     fun asText() = buildString {
-        appendLine("Zakz Streak 0.5.0 · Diagnostik DOM")
+        appendLine("Zakz Streak 0.6.0 · Diagnostik DOM")
         appendLine(summary)
         metrics.forEach { (label, value) -> appendLine("$label · $value") }
     }.trimEnd()

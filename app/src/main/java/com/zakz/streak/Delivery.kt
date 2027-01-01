@@ -5,89 +5,113 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.random.Random
 
-internal const val FORWARD_LIMIT = 10
 internal enum class Outcome(val label: String) {
-    WAITING("Belum dikirim"), CHECK("Perlu konfirmasi"), SENT("Dikonfirmasi"), FAILED("Gagal")
+    PENDING("Menunggu"), SENT("Terkirim"), FAILED("Gagal"), NEEDS_RETRY("Perlu diperiksa")
 }
 
-internal data class Destination(val key: String, val label: String, val outcome: Outcome = Outcome.WAITING) {
+internal data class Destination(
+    val key: String, val label: String,
+    val outcome: Outcome = Outcome.PENDING, val note: String = "",
+) {
     val group get() = key.startsWith("group:")
     val identity get() = if (group) "$label · Grup" else "@$key"
+    val blocked get() = outcome == Outcome.NEEDS_RETRY || outcome == Outcome.FAILED
 }
 
-// The first entry is always the source. An attempt with an uncertain outcome
-// blocks the next action, including after Android destroys the activity.
-internal data class Delivery(val text: String, val targets: List<Destination>) {
+internal data class QueueEvent(val time: Long, val key: String, val detail: String)
+
+internal data class Delivery(
+    val messages: List<String>,
+    val targets: List<Destination>,
+    val batchSize: Int = 5,
+    val extraSeconds: Int = 0,
+    val log: List<QueueEvent> = emptyList(),
+) {
     init {
-        require(text.isNotBlank() && targets.isNotEmpty())
-        require(targets.distinctBy { it.key }.size == targets.size)
+        require(messages.isNotEmpty() && messages.none { it.isBlank() })
+        require(batchSize in 5..8 && extraSeconds in 0..120)
+        require(targets.isNotEmpty() && targets.distinctBy { it.key }.size == targets.size)
         require(targets.all { Friend(it.key, it.label).validIdentity })
     }
 
-    val source get() = targets.first()
-    val pending get() = targets.filter { it.outcome == Outcome.CHECK }
-    val confirmed get() = targets.count { it.outcome == Outcome.SENT }
-    val failed get() = targets.count { it.outcome == Outcome.FAILED }
-    val forwarding get() = source.outcome == Outcome.SENT
-    val complete get() = confirmed == targets.size
+    val sent get() = targets.count { it.outcome == Outcome.SENT }
+    val complete get() = sent == targets.size
+    val blocked get() = targets.firstOrNull { it.blocked }
+    val next get() = if (blocked == null) targets.firstOrNull { it.outcome == Outcome.PENDING } else null
+    fun messageFor(row: Destination) = messages[targets.indexOfFirst { it.key == row.key } % messages.size]
+    fun delaySeconds(random: Random = Random.Default): Int {
+        require(sent > 0 && next != null)
+        return random.nextInt(3, 9) + if (sent % batchSize == 0) extraSeconds else 0
+    }
+    fun matches(choices: RecipientSelection) = choices.queueReady &&
+        choices.selected.map { it.key }.toSet() == targets.map { it.key }.toSet() &&
+        (choices.source == null || choices.source.key == targets.first().key)
 
-    fun matches(choices: RecipientSelection) = choices.ready && choices.source?.key == source.key &&
-        choices.selected.map { it.key }.toSet() == targets.map { it.key }.toSet()
+    fun event(detail: String, key: String = "") = copy(
+        log = (log + QueueEvent(System.currentTimeMillis(), key, detail)).takeLast(300)
+    )
 
-    fun next(limit: Int = FORWARD_LIMIT): List<Destination> {
-        require(limit in 1..FORWARD_LIMIT)
-        return when {
-            pending.isNotEmpty() -> emptyList()
-            source.outcome == Outcome.WAITING -> listOf(source)
-            !forwarding -> emptyList()
-            else -> targets.drop(1).filter { it.outcome == Outcome.WAITING }.take(limit)
-        }
+    // Reserve before pressing Send. A process death at any later point leaves
+    // this contact blocked, even if the WebView callback never arrives.
+    fun reserve(row: Destination): Delivery {
+        require(next == row)
+        return update(row.key, Outcome.NEEDS_RETRY, "Hasil belum pasti. Periksa chat sebelum mencoba lagi.")
     }
 
-    fun reserve(batch: List<Destination>): Delivery {
-        require(batch.isNotEmpty() && batch == next(batch.size))
-        val keys = batch.map { it.key }.toSet()
-        return copy(targets = targets.map { if (it.key in keys) it.copy(outcome = Outcome.CHECK) else it })
-    }
-
-    fun resolve(keys: Set<String>, sent: Boolean): Delivery {
-        require(keys.isNotEmpty() && pending.map { it.key }.containsAll(keys))
-        return copy(targets = targets.map {
-            if (it.key in keys) it.copy(outcome = if (sent) Outcome.SENT else Outcome.FAILED) else it
+    fun update(key: String, outcome: Outcome, note: String): Delivery {
+        val row = targets.single { it.key == key }
+        require(when (row.outcome) {
+            Outcome.SENT -> false
+            Outcome.PENDING -> row == next && outcome in listOf(Outcome.FAILED, Outcome.NEEDS_RETRY)
+            Outcome.NEEDS_RETRY, Outcome.FAILED -> true
         })
-    }
-
-    fun requeueFailures(): Delivery {
-        require(pending.isEmpty() && failed > 0)
         return copy(targets = targets.map {
-            if (it.outcome == Outcome.FAILED) it.copy(outcome = Outcome.WAITING) else it
-        })
+            if (it.key == key) it.copy(outcome = outcome, note = note) else it
+        }).event("${outcome.label} · $note", key)
     }
 
     companion object {
-        fun create(text: String, choices: RecipientSelection): Delivery {
-            require(choices.ready)
-            return Delivery(text.trim(), choices.selected.sortedByDescending { it.isSource }.map {
+        fun create(text: String, choices: RecipientSelection, batch: Int = 5, extra: Int = 0, variants: Boolean = false): Delivery {
+            require(choices.queueReady)
+            val messages = if (variants) text.lines().map { it.trim() }.filter { it.isNotBlank() }.distinct()
+                else listOf(text.trim())
+            return Delivery(messages, choices.selected.sortedByDescending { it.isSource }.map {
                 Destination(it.key, it.displayName)
-            })
+            }, batch, extra).event("Antrean disimpan")
         }
     }
 }
 
-// Store one user-written message, the frozen recipient list and its outcomes.
-// Compare the saved state before modifying it, so stale dialogs cannot resend.
+internal val RecipientSelection.queueReady get() = selected.isNotEmpty() && needsCheck.isEmpty()
+
 internal class DeliveryStore(context: Context, file: String = "delivery") {
-    private val prefs = context.applicationContext.getSharedPreferences(file, Context.MODE_PRIVATE)
+    val prefs = context.applicationContext.getSharedPreferences(file, Context.MODE_PRIVATE)
 
     fun load(): Delivery? {
         val raw = prefs.getString("session", null) ?: return null
         val doc = JSONObject(raw)
         val array = doc.getJSONArray("targets")
-        return Delivery(doc.getString("text"), List(array.length()) { index ->
-            val row = array.getJSONObject(index)
-            Destination(row.getString("key"), row.getString("label"), Outcome.valueOf(row.getString("outcome")))
-        })
+        val messages = doc.optJSONArray("messages")
+        val log = doc.optJSONArray("log") ?: JSONArray()
+        return Delivery(
+            if (messages == null) listOf(doc.getString("text")) else List(messages.length()) { messages.getString(it) },
+            List(array.length()) { index ->
+                val row = array.getJSONObject(index)
+                val old = row.getString("outcome")
+                val status = when (old) {
+                    "WAITING" -> Outcome.PENDING
+                    "CHECK" -> Outcome.NEEDS_RETRY
+                    else -> Outcome.valueOf(old.uppercase())
+                }
+                Destination(row.getString("key"), row.getString("label"), status, row.optString("note"))
+            }, doc.optInt("batch", 5), doc.optInt("extra", 0),
+            List(log.length()) { index ->
+                val row = log.getJSONObject(index)
+                QueueEvent(row.getLong("time"), row.getString("key"), row.getString("detail"))
+            }
+        )
     }
 
     suspend fun replace(expected: Delivery?, value: Delivery?) = withContext(Dispatchers.IO) {
@@ -96,8 +120,12 @@ internal class DeliveryStore(context: Context, file: String = "delivery") {
             val raw = value?.let { plan ->
                 val array = JSONArray()
                 for (item in plan.targets) array.put(JSONObject().put("key", item.key)
-                    .put("label", item.label).put("outcome", item.outcome.name))
-                JSONObject().put("text", plan.text).put("targets", array).toString()
+                    .put("label", item.label).put("outcome", item.outcome.name.lowercase()).put("note", item.note))
+                val log = JSONArray()
+                for (event in plan.log) log.put(JSONObject().put("time", event.time)
+                    .put("key", event.key).put("detail", event.detail))
+                JSONObject().put("messages", JSONArray(plan.messages)).put("batch", plan.batchSize)
+                    .put("extra", plan.extraSeconds).put("targets", array).put("log", log).toString()
             }
             check(prefs.edit().putString("session", raw).commit())
         }

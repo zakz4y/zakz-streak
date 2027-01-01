@@ -56,6 +56,14 @@ internal class MessageViewport(
         requestLayout()
     }
 
+    private val layoutScript by lazy {
+        context.assets.open("viewport.js").bufferedReader().use { it.readText() }
+    }
+
+    fun applyLayout() {
+        if (desktop) web.evaluateJavascript("$layoutScript\n($fitted)", null)
+    }
+
     fun resetZoom() {
         if (!fitted) return
         // WebView clamps to the page minimum. Its zoom factor must exceed 0.01.

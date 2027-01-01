@@ -2,71 +2,83 @@ package com.zakz.streak
 
 import org.junit.Assert.*
 import org.junit.Test
+import kotlin.random.Random
 
 class DeliveryTest {
-    private val choices = RecipientSelection(List(31) {
-        Friend("friend_$it", "Teman", selected = true, isSource = it == 9)
-    })
+    private val choices = RecipientSelection(List(13) { Friend("u$it", "Nama", selected = true) })
     private val plan = Delivery.create("🔥\nHalo 👋", choices)
-    private fun sentToSource() = plan.reserve(plan.next()).resolve(setOf("friend_9"), true)
 
-    @Test fun requiresValidChoicesAndNonemptyMessage() {
-        assertThrows(IllegalArgumentException::class.java) { Delivery.create("   ", choices) }
+    @Test fun sourceIsOptionalAndNeverCountedTwice() {
+        assertEquals("u0", plan.next?.key)
+        assertEquals(5, plan.batchSize)
+        assertEquals(13, plan.targets.size)
+        val prioritized = RecipientSelection(choices.contacts.map { it.copy(isSource = it.key == "u4") })
+        assertEquals("u4", Delivery.create("A", prioritized).next?.key)
+        assertFalse(plan.matches(prioritized))
+        assertThrows(IllegalArgumentException::class.java) { plan.copy(targets = plan.targets + plan.targets.first()) }
+    }
+
+    @Test fun checksBatchSettingsAndChoices() {
+        assertThrows(IllegalArgumentException::class.java) { plan.copy(batchSize = 4) }
+        assertThrows(IllegalArgumentException::class.java) { plan.copy(batchSize = 9) }
+        assertThrows(IllegalArgumentException::class.java) { plan.copy(extraSeconds = -1) }
+        assertThrows(IllegalArgumentException::class.java) { Delivery.create(" ", choices) }
         assertThrows(IllegalArgumentException::class.java) { Delivery.create("A", RecipientSelection(emptyList())) }
-        assertThrows(IllegalArgumentException::class.java) {
-            Delivery.create("A", RecipientSelection(listOf(Friend("a", selected=true, isSource=true, missing=true))))
-        }
-        assertThrows(IllegalArgumentException::class.java) { plan.copy(targets = plan.targets + plan.source) }
-    }
-
-    @Test fun sourceIsSentOnceAndOnlyConfirmedSourceAllowsForward() {
-        assertEquals("🔥\nHalo 👋", plan.text)
-        assertEquals(listOf("friend_9"), plan.next().map { it.key })
-        assertTrue(plan.reserve(plan.next()).next().isEmpty())
-        val failed = plan.reserve(plan.next()).resolve(setOf(plan.source.key), false)
-        assertTrue(failed.next().isEmpty())
-        assertEquals(plan.next(), failed.requeueFailures().next())
-    }
-
-    @Test fun thirtyForwardsInThreeGroupsWithoutSourceOrDuplicate() {
-        var current = sentToSource()
-        repeat(3) {
-            val batch = current.next()
-            assertEquals(10, batch.size)
-            assertTrue(batch.none { it.key == "friend_9" })
-            current = current.reserve(batch).resolve(batch.map { it.key }.toSet(), true)
-        }
-        assertTrue(current.complete)
-        assertTrue(current.next().isEmpty())
-    }
-
-    @Test fun subsetFailuresMustBeExplicitlyRequeuedAndDoNotRepeatSuccesses() {
-        val start = sentToSource()
-        val batch = start.next(4)
-        var current = start.reserve(batch).resolve(setOf(batch.first().key), false)
-        assertTrue(current.next().isEmpty())
-        assertThrows(IllegalArgumentException::class.java) { current.requeueFailures() }
-        current = current.resolve(current.pending.map { it.key }.toSet(), true)
-        assertEquals(1, current.failed)
-        assertEquals(4, current.confirmed)
-        val retry = current.requeueFailures()
-        assertEquals(batch.first().key, retry.next().first().key)
-        assertFalse(retry.next().any { it in batch.drop(1) })
-        assertThrows(IllegalArgumentException::class.java) { current.reserve(batch) }
-    }
-
-    @Test fun limitAndChangedSelectionBlockIncorrectDelivery() {
-        assertThrows(IllegalArgumentException::class.java) { plan.next(11) }
-        assertThrows(IllegalArgumentException::class.java) { plan.next(0) }
-        assertTrue(plan.matches(choices))
         assertFalse(plan.matches(RecipientSelection(choices.contacts.drop(1))))
-        assertFalse(plan.matches(RecipientSelection(choices.contacts.map { it.copy(isSource = it.key == "friend_1") })))
+        assertFalse(plan.matches(RecipientSelection(choices.contacts.map { it.copy(missing = true) })))
     }
 
-    @Test fun groupCanBeTheOnlyRecipient() {
-        val group = Friend("group:tim", "Tim", selected = true, isSource = true)
-        val single = Delivery.create("👋", RecipientSelection(listOf(group)))
-        assertTrue(single.source.group)
-        assertTrue(single.reserve(single.next()).resolve(setOf(group.key), true).complete)
+    @Test fun delaysApplyBetweenContactsWithExtraOnlyAtBatchBoundary() {
+        val random = Random(17)
+        for (batch in 5..8) {
+            var queue = plan.copy(batchSize = batch, extraSeconds = 30)
+            for (i in 1..13) {
+                val row = queue.next!!
+                queue = queue.reserve(row).update(row.key, Outcome.SENT, "ok")
+                if (i < 13) repeat(100) {
+                    assertTrue(queue.delaySeconds(random) in if (i % batch == 0) 33..38 else 3..8)
+                }
+            }
+            assertTrue(queue.complete)
+            assertNull(queue.next)
+            assertThrows(IllegalArgumentException::class.java) { queue.delaySeconds(random) }
+        }
+    }
+
+    @Test fun uncertainSubmissionBlocksReplayAndRetriesAreExplicit() {
+        val next = plan.next!!
+        val check = plan.reserve(next)
+        assertNull(check.next)
+        assertEquals(Outcome.NEEDS_RETRY, check.blocked!!.outcome)
+        assertThrows(IllegalArgumentException::class.java) { check.reserve(next) }
+        val failed = check.update(next.key, Outcome.FAILED, "failed")
+        assertNull(failed.next)
+        val retry = failed.update(next.key, Outcome.PENDING, "retry")
+        assertEquals(next.key, retry.next!!.key)
+        val sent = retry.reserve(retry.next!!).update(next.key, Outcome.SENT, "sent")
+        assertEquals("u1", sent.next!!.key)
+        assertThrows(IllegalArgumentException::class.java) { sent.update(next.key, Outcome.PENDING, "retry") }
+        assertEquals(6, sent.log.size)
+    }
+
+    @Test fun optionalVariationsStayBoundToTheRecipient() {
+        assertEquals("🔥\nHalo 👋", plan.messageFor(plan.next!!))
+        val group = Friend("group:tim", "Tim", selected = true)
+        val several = Delivery.create("🔥\nHalo 👋\n🔥", RecipientSelection(listOf(group) + choices.contacts), variants = true)
+        assertEquals(2, several.messages.size)
+        assertEquals("🔥", several.messageFor(several.targets[0]))
+        assertEquals("Halo 👋", several.messageFor(several.targets[1]))
+        assertEquals("🔥", several.messageFor(several.targets[2]))
+        assertTrue(several.next!!.group)
+    }
+
+    @Test fun interruptedPageBeforeSubmissionBlocksNextContact() {
+        val paused = plan.update(plan.next!!.key, Outcome.NEEDS_RETRY, "Halaman berubah")
+        assertNull(paused.next)
+        assertEquals(1, paused.targets.count { it.blocked })
+        assertEquals(12, paused.targets.count { it.outcome == Outcome.PENDING })
+        val restored = paused.update("u0", Outcome.SENT, "Konfirmasi manual")
+        assertEquals("u1", restored.next!!.key)
+        assertEquals(1, restored.sent)
     }
 }

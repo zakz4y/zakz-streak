@@ -135,7 +135,7 @@ internal fun FriendsScreen(back: () -> Unit, scan: () -> Unit) {
                     FriendRow(row, Modifier.toggleable(row.selected, enabled = enabled, role = Role.Checkbox) {
                         write { select(listOf(row.key), it) }
                     }) {
-                        if (row.isSource) Icon(Icons.Filled.Star, "Chat sumber", Modifier.size(18.dp), tint = colors.primary)
+                        if (row.isSource) Icon(Icons.Filled.Star, "Urutan pertama", Modifier.size(18.dp), tint = colors.primary)
                         Checkbox(checked = row.selected, enabled = enabled, onCheckedChange = null,
                             modifier = Modifier.padding(horizontal = 12.dp))
                     }
@@ -156,7 +156,7 @@ internal fun FriendsScreen(back: () -> Unit, scan: () -> Unit) {
         Panel.DELETE -> AlertDialog(
             onDismissRequest = { panel = null },
             title = { Text("Hapus semua kontak?") },
-            text = { Text("Daftar lokal, pilihan penerima, dan chat sumber akan dihapus. Percakapan di TikTok tetap ada.") },
+            text = { Text("Daftar lokal, pilihan penerima, dan urutan pertama akan dihapus. Percakapan di TikTok tetap ada.") },
             confirmButton = {
                 TextButton(onClick = {
                     panel = null
@@ -172,7 +172,7 @@ internal fun FriendsScreen(back: () -> Unit, scan: () -> Unit) {
             panel = null
         }
         Panel.REVIEW -> ReviewDialog(choices, close = { panel = null },
-            source = { panel = Panel.SOURCE }, check = {
+            check = {
                 panel = null
                 query = ""
                 filter = RecipientFilter.CHECK
@@ -202,11 +202,11 @@ private fun SourceCard(choices: RecipientSelection, open: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(Icons.Filled.Star, null, tint = colors.primary)
             Column(Modifier.weight(1f)) {
-                Text("Chat sumber", fontWeight = FontWeight.SemiBold)
+                Text("Urutan pertama", fontWeight = FontWeight.SemiBold)
                 Text(when {
                     source != null && !source.canChoose -> "Periksa ${source.identity}"
                     source != null -> source.identity
-                    enabled -> "Pilih dari penerima"
+                    enabled -> "Opsional · ikuti urutan daftar"
                     else -> "Centang penerima dulu"
                 }, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     color = if (source != null && !source.canChoose) colors.error else colors.onSurfaceVariant)
@@ -221,11 +221,11 @@ private fun SourceCard(choices: RecipientSelection, open: () -> Unit) {
 private fun SourcePicker(choices: RecipientSelection, close: () -> Unit, choose: (String?) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     val options = choices.selected.filter { it.canChoose }.matching(query, RecipientFilter.ALL)
-    AlertDialog(onDismissRequest = close, title = { Text("Pilih chat sumber") },
+    AlertDialog(onDismissRequest = close, title = { Text("Pilih penerima pertama") },
         text = {
             LazyColumn {
                 item {
-                    Text("Sumber menerima pesan pertama dan tetap dihitung satu kali. Pilihan disimpan otomatis.",
+                    Text("Opsional. Kontak ini akan diproses lebih dulu.",
                         style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(12.dp))
                     RecipientSearch(query) { query = it }
@@ -241,12 +241,12 @@ private fun SourcePicker(choices: RecipientSelection, close: () -> Unit, choose:
         },
         confirmButton = { TextButton(onClick = close) { Text("Tutup") } },
         dismissButton = if (choices.source == null) null else {
-            { TextButton(onClick = { choose(null) }) { Text("Lepas sumber") } }
+            { TextButton(onClick = { choose(null) }) { Text("Urutan biasa") } }
         })
 }
 
 @Composable
-private fun ReviewDialog(choices: RecipientSelection, close: () -> Unit, source: () -> Unit, check: () -> Unit) {
+private fun ReviewDialog(choices: RecipientSelection, close: () -> Unit, check: () -> Unit) {
     val issues = choices.needsCheck.size
     AlertDialog(onDismissRequest = close, title = { Text("Tinjau penerima") },
         text = {
@@ -255,8 +255,9 @@ private fun ReviewDialog(choices: RecipientSelection, close: () -> Unit, source:
                     Text(choices.selected.counts(), style = MaterialTheme.typography.titleMedium)
                     Text(when {
                         issues > 0 -> "$issues pilihan perlu diperiksa. Kontak yang tidak terlihat mungkin berada di luar batas pindai."
-                        choices.ready -> "Chat sumber · ${choices.source?.identity}"
-                        else -> "Pilih chat sumber dari penerima yang dicentang."
+                        choices.source != null -> "Urutan pertama · ${choices.source.identity}"
+                        choices.queueReady -> "Mengikuti urutan daftar"
+                        else -> "Pilih kontak untuk memulai antrean."
                     }, color = if (issues > 0) colors.error else colors.primary, modifier = Modifier.padding(vertical = 8.dp))
                     if (choices.selected.any { it.isGroup }) {
                         Text("Cek nama grup. Dua grup bernama sama tidak bisa dibedakan.", style = MaterialTheme.typography.bodySmall)
@@ -267,7 +268,7 @@ private fun ReviewDialog(choices: RecipientSelection, close: () -> Unit, source:
                 }
                 items(choices.selected.sortedByDescending { it.isSource }, key = { it.key }) { row ->
                     FriendRow(row) {
-                        if (row.isSource) Icon(Icons.Filled.Star, "Chat sumber", tint = colors.primary)
+                        if (row.isSource) Icon(Icons.Filled.Star, "Urutan pertama", tint = colors.primary)
                     }
                 }
             }
@@ -275,11 +276,11 @@ private fun ReviewDialog(choices: RecipientSelection, close: () -> Unit, source:
         confirmButton = {
             when {
                 issues > 0 -> TextButton(onClick = check) { Text("Periksa kontak") }
-                !choices.ready -> TextButton(onClick = source) { Text("Pilih sumber") }
+                !choices.queueReady -> TextButton(onClick = close) { Text("Pilih kontak") }
                 else -> TextButton(onClick = close) { Text("Selesai") }
             }
         },
-        dismissButton = if (choices.ready) null else {
+        dismissButton = if (choices.queueReady) null else {
             { TextButton(onClick = close) { Text("Tutup") } }
         })
 }

@@ -100,7 +100,7 @@ private fun HomeScreen(desktop: Boolean, onDesktopChange: (Boolean) -> Unit, onO
         FlameArtwork()
         Text("Zakz Streak", fontWeight = FontWeight.ExtraBold, fontSize = 36.sp, letterSpacing = (-1).sp)
         Text(
-            "Pindai teman, lalu pilih penerima dan chat sumber.",
+            "Pilih teman dan grup, lalu susun antrean pesan.",
             color = colors.onSurfaceVariant,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 8.dp, bottom = 32.dp),
@@ -145,7 +145,7 @@ private fun HomeScreen(desktop: Boolean, onDesktopChange: (Boolean) -> Unit, onO
         }
         Spacer(Modifier.height(12.dp))
         OutlinedButton(onClick = onMessage, modifier = wide.heightIn(min = 52.dp), shape = rounded) {
-            Text("Pesan & forward", fontWeight = FontWeight.SemiBold)
+            Text("Antrean pesan", fontWeight = FontWeight.SemiBold)
         }
         TextButton(onClick = onFriends, modifier = wide.padding(top = 4.dp)) {
             Text("Kelola penerima", fontWeight = FontWeight.SemiBold)
