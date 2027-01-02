@@ -45,8 +45,21 @@ internal val colors = darkColorScheme(
 )
 
 class MainActivity : ComponentActivity() {
+    private var openReport by mutableStateOf(false)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openReport = intent.action == "com.zakz.streak.SHOW_QUEUE"
+    }
+
+    override fun onResume() {
+        super.onResume()
+        DailySchedule.restore(this)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        openReport = savedInstanceState == null && intent.action == "com.zakz.streak.SHOW_QUEUE"
         val dark = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = dark, navigationBarStyle = dark)
         val preferences = getPreferences(MODE_PRIVATE)
@@ -55,6 +68,12 @@ class MainActivity : ComponentActivity() {
                 var desktop by remember { mutableStateOf(preferences.getBoolean("desktop", true)) }
                 var showFriends by rememberSaveable { mutableStateOf(false) }
                 var showMessage by rememberSaveable { mutableStateOf(false) }
+                LaunchedEffect(openReport) {
+                    if (openReport) {
+                        showMessage = true
+                        openReport = false
+                    }
+                }
                 val onOpen: (String) -> Unit = { url ->
                     startActivity(Intent(this@MainActivity, TikTokBrowser::class.java)
                         .putExtra("desktop", desktop)

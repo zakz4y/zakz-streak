@@ -6,6 +6,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.random.Random
+import java.time.ZonedDateTime
 
 internal const val OUTGOING_NOTE = "Pesan keluar terlihat di chat"
 
@@ -122,6 +123,15 @@ internal class DeliveryStore(context: Context, file: String = "delivery") {
         )
     }
 
+    private fun ledger(plan: Delivery?, now: ZonedDateTime): Map<String, Long> {
+        val doc = JSONObject(prefs.getString("sentDays", "{}")!!)
+        val saved = doc.keys().asSequence().associateWith { doc.getLong(it) }
+        return if (plan == null) saved else sentDays(plan, saved, now.toLocalDate(), now.zone)
+    }
+
+    fun dailyPlan(plan: Delivery, now: ZonedDateTime): Delivery =
+        plan.forDay(now.toLocalDate(), ledger(plan, now))
+
     suspend fun replace(expected: Delivery?, value: Delivery?) = withContext(Dispatchers.IO) {
         synchronized(lock) {
             check(load() == expected)
@@ -135,7 +145,16 @@ internal class DeliveryStore(context: Context, file: String = "delivery") {
                 JSONObject().put("messages", JSONArray(plan.messages)).put("batch", plan.batchSize)
                     .put("extra", plan.extraSeconds).put("targets", array).put("log", log).toString()
             }
-            check(prefs.edit().putString("session", raw).commit())
+            // Commit both in one write. Clearing a session must not erase today's receipts.
+            val now = ZonedDateTime.now()
+            val days = ledger(expected, now).toMutableMap()
+            val sent = expected?.targets.orEmpty().filter { it.outcome == Outcome.SENT }.map { it.key }.toSet()
+            for (row in value?.targets.orEmpty()) {
+                if (row.outcome == Outcome.SENT && row.key !in sent && row.note != ALREADY_SENT)
+                    days[row.key] = now.toLocalDate().toEpochDay()
+            }
+            val recent = days.filterValues { it >= now.toLocalDate().minusDays(7).toEpochDay() }
+            check(prefs.edit().putString("session", raw).putString("sentDays", JSONObject(recent).toString()).commit())
         }
     }
 

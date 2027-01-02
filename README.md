@@ -1,6 +1,28 @@
-# Zakz Streak · 0.7.0
+# Zakz Streak · 0.8.0
 
-[Unduh APK Android 0.7.0](https://github.com/zakz4y/zakz-streak/releases/download/v0.7.0/Zakz-Streak-0.7.0-debug.apk) · [Catatan rilis dan SHA-256](https://github.com/zakz4y/zakz-streak/releases/tag/v0.7.0)
+[Unduh APK Android 0.8.0](https://github.com/zakz4y/zakz-streak/releases/download/v0.8.0/Zakz-Streak-0.8.0-debug.apk) · [Catatan rilis dan SHA-256](https://github.com/zakz4y/zakz-streak/releases/tag/v0.8.0)
+
+## Batch 6 · Jadwal harian
+
+Pasang APK di atas versi 0.7.0. Jadwal awalnya **nonaktif**. Kamu bisa memakai kembali antrean tersimpan, termasuk antrean yang sudah selesai. Gunakan hanya untuk teman dan grup yang setuju menerima pesan harian.
+
+1. Pilih penerima, susun pesan dan simpan antrean. Jika ada status **Perlu diperiksa**, periksa chat aslinya dulu. Hindari mencoba ulang pesan yang sudah terkirim.
+2. Dari **Antrean pesan**, pilih **Buka Pesan TikTok → Lanjut** setelah halaman dimuat. Buka bagian **Jadwal harian → Ubah jam**. Jam awal 07.00 mengikuti zona waktu HP. Jika jamnya sudah lewat, jadwal pertama jatuh besok.
+3. Ketuk **Cek akun & jadwalkan**. Izinkan notifikasi dan, jika diminta Android, akses **Alarm & pengingat**. Cocokkan @username pengirim, jumlah penerima dan pesan. Ketuk **Aktifkan jadwal** untuk menyetujui pengiriman setiap hari. Membuka chat dapat menandainya terbaca.
+4. Lihat hitung mundur lalu tekan **Home**. Pertahankan halaman Pesan di aplikasi terkini. **Matikan jadwal** sebelum mengganti antrean. Saat pengiriman berlangsung, gunakan **Jeda**, **Lanjut**, atau **Stop**. Stop juga menjeda jadwal berikutnya.
+
+### Jika jadwal dijeda
+
+- Aplikasi memakai halaman Pesan yang disetujui. Menutup atau memuat ulang halaman, proses dihentikan sistem, perubahan jam atau zona waktu, serta alarm yang terlambat lebih dari 15 menit memerlukan aktivasi ulang. Jika proses hilang, status diperbarui saat alarm diterima atau aplikasi dibuka kembali. Setelah menyalakan ulang HP, buka Pesan dan aktifkan lagi.
+- Aplikasi mencocokkan pengirim melalui profil navigasi atau data akun halaman TikTok. Jika profil tidak terbaca, akun berbeda, penerima berubah, muncul CAPTCHA, ada batas pengiriman, atau hasil tidak jelas, periksa akun dan chat terakhir. Pengiriman terjadwal tidak mencoba ulang sendiri.
+- Jadwal melewati kontak yang tercatat terkirim hari itu di perangkat ini, termasuk dari antrean manual. Catatan menggunakan @username atau nama grup dan berlaku lintas akun pengirim di instalasi yang sama. Aplikasi menyimpan tanggal terakhir di penyimpanan privat dan membersihkan catatan lama saat menyimpan antrean. Untuk antrean 0.7.0, hasil tanpa tanggal yang bisa dipastikan dianggap terkirim hari ini. Pesan dari luar aplikasi tidak tercatat. Membuat dan menjalankan antrean baru secara manual masih bisa mengirim lagi.
+- Aplikasi memasang satu [alarm Android](https://developer.android.com/develop/background-work/services/alarms/schedule) untuk waktu terdekat. Saat alarm berbunyi, layanan latar depan menjalankan antrean pada WebView yang sama. Hanya sesi yang selesai yang memasang alarm berikutnya. Notifikasi merangkum jumlah terkirim dan dilewati atau penyebab jeda. Fitur ini memerlukan sesi dan WebView yang tetap tersedia.
+
+### Pengujian 0.8.0
+
+39 tes unit, 33 skenario Chromium offline dan 53 tes Android lulus. Lint tidak menemukan masalah. APK dipasang di atas 0.7.0 pada emulator Android 15. Dalam uji alarm setelah Home dan layar mati, satu kontak tiruan menerima satu klik kirim, notifikasi muncul dan alarm hari berikutnya terpasang. Tes tambahan pada panel antrean memeriksa pembatalan, persetujuan dan penonaktifan jadwal tanpa mengirim pesan. WebView pengujian memblokir jaringan. Sesi TikTok langsung dan ketahanan semalaman di HyperOS belum diuji.
+
+Untuk mengulang tes khusus jadwal dan kontrol notifikasi, gunakan emulator Android 15 kosong dengan izin notifikasi serta Alarm & pengingat aktif. Jalankan tes instrumentasi dengan argumen `-e dailyFixture true -e queueFixture true`. Tes memakai kontak tiruan, mematikan layar emulator sementara dan mengembalikannya setelah pengujian.
 
 ## Melanjutkan antrean di 0.7.0
 
@@ -77,7 +99,7 @@ Pratinjau menggunakan halaman lokal dengan kontak dan draf tiruan di emulator An
 
 ## Antrean pesan langsung
 
-Sejak 0.6.0, aplikasi mengganti forward dengan pengiriman per chat di WebView desktop. Setiap sesi dimulai oleh pengguna dan berakhir saat daftar selesai, terjadi kesalahan, atau pengguna menghentikannya. Tidak ada penjadwalan harian. Gunakan hanya untuk kontak yang setuju menerima pesan dan ikuti batas yang berlaku di TikTok.
+Sejak 0.6.0, aplikasi mengganti forward dengan pengiriman per chat di WebView desktop. Mulai 0.8.0 sesi bisa dimulai secara manual atau lewat jadwal yang diaktifkan pengguna. Gunakan hanya untuk kontak yang setuju menerima pesan dan ikuti batas yang berlaku di TikTok.
 
 1. Buka **Kelola penerima** dan pilih kontak. **Urutan pertama** bersifat opsional. Chat sumber lama otomatis berada di depan daftar. Periksa rencana lama sebelum mulai, terutama penerima yang masih menunggu konfirmasi.
 2. Di **Antrean pesan**, ketik satu pesan atau aktifkan **Variasi bergiliran**. Dalam mode variasi, setiap baris unik menjadi satu pilihan. Pesan dibagikan sesuai urutan antrean dan tetap sama saat dicoba ulang.
@@ -102,7 +124,7 @@ Sejak 0.6.0, aplikasi mengganti forward dengan pengiriman per chat di WebView de
 | `failed` | TikTok melaporkan kegagalan. Sama seperti `needs_retry`, status ini menghentikan antrean sampai pengguna memilih `pending` atau `sent` secara manual. |
 | `sent` | Ada penanda terkirim, pesan keluar baru terdeteksi stabil di chat, atau pengguna mengonfirmasi secara manual. Lihat **Log status** untuk mengetahui alasannya. Tidak dikirim ulang dalam antrean yang sama. |
 
-Satu antrean, teks, identitas penerima dan 300 peristiwa terakhir disimpan di penyimpanan privat aplikasi. Log mencatat waktu, tujuan dan status. Aplikasi tidak mengunggah log. Antrean lokal tidak terikat ke akun TikTok yang sedang login. Jika pengirim atau pilihan berubah, periksa kembali sebelum melanjutkan.
+Satu antrean, teks, identitas penerima dan 300 peristiwa terakhir disimpan di penyimpanan privat aplikasi. Log mencatat waktu, tujuan dan status. Aplikasi tidak mengunggah log. Pengiriman manual tidak terikat ke akun TikTok yang sedang login. Jadwal harian memeriksa pengirim saat diaktifkan dan selama sesi. Jika pengirim atau pilihan berubah, periksa kembali sebelum melanjutkan.
 
 ### Android dan HyperOS
 
@@ -110,7 +132,7 @@ Buka **Antrean pesan → Pengaturan latar belakang · HyperOS** untuk melihat mo
 
 ### Arsitektur
 
-- [QueueService](app/src/main/java/com/zakz/streak/QueueService.kt) menjalankan satu sesi dari layar aktif menggunakan [foreground service jenis specialUse](https://developer.android.com/develop/background-work/services/fgs/service-types#special-use) dengan notifikasi. Tidak ada restart otomatis. [TikTokBrowser](app/src/main/java/com/zakz/streak/TikTokBrowser.kt) mempertahankan WebView yang sama selama sesi. Reload, HTTP 429 dari TikTok, halaman ditutup, atau renderer hilang menghentikan sesi. Jika proses dimatikan total, status terakhir yang sudah disimpan tetap berlaku.
+- [QueueService](app/src/main/java/com/zakz/streak/QueueService.kt) menjalankan satu sesi dari layar aktif atau dari [jadwal harian](app/src/main/java/com/zakz/streak/DailySchedule.kt) menggunakan [foreground service jenis specialUse](https://developer.android.com/develop/background-work/services/fgs/service-types#special-use) dengan notifikasi. Tidak ada restart otomatis. [TikTokBrowser](app/src/main/java/com/zakz/streak/TikTokBrowser.kt) mempertahankan WebView yang sama selama sesi. Reload, HTTP 429 dari TikTok, halaman ditutup, atau renderer hilang menghentikan sesi. Jika proses dimatikan total, status terakhir yang sudah disimpan tetap berlaku.
 - [viewport.js](app/src/main/assets/viewport.js) membatasi gulir luar di halaman Pesan tanpa mengubah tinggi elemen dalam. [MessageViewport](app/src/main/java/com/zakz/streak/MessageViewport.kt) mengukur WebView desktop sebagai persegi dan menangani gerakan dua jari. [ViewportControls](app/src/main/java/com/zakz/streak/ViewportControls.kt) menyediakan tombol Android di luar area web.
 - [QueueRunner](app/src/main/java/com/zakz/streak/QueueRunner.kt) mengatur jeda dan penyimpanan [status](app/src/main/java/com/zakz/streak/Delivery.kt). [DeliveryBridge](app/src/main/java/com/zakz/streak/DeliveryBridge.kt) menjalankan [delivery.js](app/src/main/assets/delivery.js) untuk menemukan baris, memastikan header lewat [scan.js](app/src/main/assets/scan.js), mengisi editor yang kosong dan memeriksa hasil. Aplikasi membandingkan teks dengan elemen pesan baru di halaman. Hasil JavaScript yang dikembalikan ke antrean berupa kode status.
 - [composer.js](app/src/main/assets/composer.js) memeriksa kontrol editor yang sama untuk pengiriman dan diagnostik. [receipt.js](app/src/main/assets/receipt.js) membandingkan elemen riwayat sebelum dan sesudah klik. Penanda pesan dan isi halaman tetap di WebView. Android menerima kode hasil. [viewport.js](app/src/main/assets/viewport.js) memisahkan penguncian sentuhan dari guliran luar.

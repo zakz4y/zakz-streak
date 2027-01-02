@@ -60,6 +60,30 @@ function simulate(mode) {
     }
     const first = diagnostic();
     check(first.dmItems === 40 && first.dmTexts === 40 && first.dmGap > 500, 'fixture');
+    if (mode === 'sender') {
+        check(call('account') === 'sender', 'no identity from recipient header');
+        const profile = document.createElement('a');
+        profile.dataset.e2e = 'nav-profile';
+        profile.href = '/@Self_User';
+        profile.textContent = 'Profile';
+        document.body.prepend(profile);
+        check(call('account', {sender:'self_user'}) === 'account', 'own profile');
+        check(call('stage', {sender:'test'}) === 'sender' && !draft.value, 'wrong sender before draft');
+        profile.href = '/@changed';
+        submitBtn.onclick = () => clicks++;
+        check(call('commit', {sender:'self_user'}) === 'sender' && !clicks, 'sender changed before send');
+        const script = document.createElement('script');
+        script.type = 'application/json';
+        script.id = '__UNIVERSAL_DATA_FOR_REHYDRATION__';
+        script.textContent = JSON.stringify({__DEFAULT_SCOPE__:{'webapp.app-context':{user:{uniqueId:'Own'}}}});
+        document.head.append(script);
+        check(call('account') === 'sender', 'conflicting accounts');
+        profile.remove();
+        check(call('account', {sender:'own'}) === 'account', 'app account');
+        document.body.insertAdjacentHTML('afterbegin','<button data-e2e="nav-login-button">Login</button>');
+        check(call('account') === 'sender', 'login required');
+        return;
+    }
     if (mode === 'four-people-two-groups') {
         const targets = ['one','two','three','four','group:team a','group:team b']
             .map(key => ({key, label:key.replace('group:', '')}));
@@ -274,7 +298,7 @@ async function main() {
     try {
         const ctx = await browser.newContext({offline:true, serviceWorkers:'block', viewport:{width:1280, height:1280}});
         await ctx.route('**/*', route => route.abort());
-        const modes = ['outgoing','incoming','old','remount','duplicate','different','missing-avatar',
+        const modes = ['sender','outgoing','incoming','old','remount','duplicate','different','missing-avatar',
             'pending','late-failure','explicit','changed','new-tail','busy','video','half-sidebar','viewport',
             'covered','transparent','group-hyphen','group-underscore','group-conversation','group-banner',
             'group-unmarked','group-unverified','group-person','group-duplicate','four-people-two-groups'];

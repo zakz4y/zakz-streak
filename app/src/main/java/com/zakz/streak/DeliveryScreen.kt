@@ -76,10 +76,11 @@ internal fun DeliveryScreen(
     val plan = saved
     val blocked = plan?.blocked
     val active = QueueService.active
+    val scheduled = DailySchedule.state.slot != null
     val valid = plan?.matches(choices) == true
 
     fun persist(value: Delivery?) {
-        if (QueueService.active || busy) return
+        if (QueueService.active || DailySchedule.state.slot != null || busy) return
         busy = true
         error = ""
         scope.launch {
@@ -170,6 +171,8 @@ internal fun DeliveryScreen(
                     item {
                         Surface(color = colors.surface, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (scheduled && !active) Text("Antrean terakhir", color = colors.onSurfaceVariant,
+                                    style = MaterialTheme.typography.labelLarge)
                                 Text("${plan.sent} dari ${plan.targets.size} terkirim", style = MaterialTheme.typography.titleLarge)
                                 LinearProgressIndicator(progress = { plan.sent.toFloat() / plan.targets.size },
                                     modifier = Modifier.fillMaxWidth())
@@ -180,10 +183,14 @@ internal fun DeliveryScreen(
                             }
                         }
                     }
+                    if (!busy && (!active || scheduled)) item(key = "schedule:daily") {
+                        ScheduleCard(plan, web, current, valid)
+                    }
                     item {
                         Text(when {
                             QueueService.paused -> "Dijeda. Pesan yang sudah diproses tetap diperiksa."
                             active -> QueueService.status
+                            scheduled -> "Matikan jadwal untuk mengganti antrean atau memulai secara manual."
                             blocked?.outcome == Outcome.NOT_SENT -> "Belum dikirim · ${blocked.identity}\n${blocked.note}"
                             blocked != null -> "Dijeda · ${blocked.identity}\n${blocked.note.ifBlank { "Periksa hasil di TikTok." }}"
                             plan.complete -> "Semua penerima sudah diproses."
@@ -217,13 +224,14 @@ internal fun DeliveryScreen(
                         Column {
                             Text(row.identity, fontWeight = FontWeight.SemiBold)
                             if (plan.messages.size > 1) Text(plan.messageFor(row), style = MaterialTheme.typography.bodyMedium)
-                            Text(if (row.outcome == Outcome.SENT && row.note == OUTGOING_NOTE)
+                            Text(if (row.outcome == Outcome.SENT && row.note == ALREADY_SENT) ALREADY_SENT
+                                else if (row.outcome == Outcome.SENT && row.note == OUTGOING_NOTE)
                                 "Terkirim · terlihat di chat" else row.outcome.label,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (row.blocked) colors.primary else colors.onSurfaceVariant)
                         }
                     }
-                    if (!active) item {
+                    if (!active && !scheduled && blocked?.outcome != Outcome.NEEDS_RETRY) item {
                         TextButton(onClick = { prompt = Prompt.NEW }, enabled = !busy) { Text("Buat antrean baru") }
                     }
                 }
@@ -246,7 +254,9 @@ internal fun DeliveryScreen(
                 }
                 plan == null && choices.queueReady -> Button(modifier = wide, enabled = draft.text.isNotBlank(),
                     onClick = { persist(Delivery.create(draft.text, choices, batch, extra, variants)) }) { Text("Simpan antrean") }
-                plan?.complete == true -> Button(onClick = close, modifier = wide) { Text("Selesai") }
+                scheduled -> Button(onClick = close, modifier = wide) { Text("Kembali ke Pesan") }
+                plan?.complete == true && (web != null || !valid) ->
+                    Button(onClick = close, modifier = wide) { Text("Selesai") }
                 plan == null || !valid -> Button(modifier = wide, onClick = manage ?: close) {
                     Text(if (manage == null) "Tutup panel" else "Kelola penerima")
                 }
@@ -274,7 +284,7 @@ internal fun DeliveryScreen(
                 "Pesan belum dikirim. Penerima ini akan diperiksa ulang saat kamu memulai antrean. Penerima yang sudah selesai tetap dilewati."
                 else "Pastikan pesan belum terkirim dan pembatasan sudah berakhir. Kontak akan kembali menunggu sampai kamu menekan Mulai."
             Prompt.SENT -> "Konfirmasi hanya setelah melihat pesan terkirim di TikTok. Kontak ini tidak akan dikirimi lagi dalam antrean ini."
-            Prompt.STOP -> "Pesan yang sudah dikirim tidak dapat dibatalkan. Periksa hasil terakhir sebelum memulai lagi."
+            Prompt.STOP -> "Pesan yang sudah dikirim tidak dapat dibatalkan. Jadwal aktif juga akan dijeda."
         }) },
         confirmButton = { TextButton(onClick = {
             prompt = null

@@ -4,6 +4,10 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.NotificationManager
 import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.material3.MaterialTheme
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.test.core.app.ActivityScenario
@@ -52,7 +56,7 @@ class DeliveryDeviceTest {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun fixture(test: suspend (WebView, DeliveryStore, DeliveryBridge) -> Unit) {
+    private fun fixture(timeout: Long = 40000L, test: suspend (WebView, DeliveryStore, DeliveryBridge) -> Unit) {
         ActivityScenario.launch(MainActivity::class.java).use { activity ->
             val ready = CompletableDeferred<Unit>()
             lateinit var web: WebView
@@ -70,7 +74,7 @@ class DeliveryDeviceTest {
             }
             try {
                 runBlocking {
-                    withTimeout(40000) {
+                    withTimeout(timeout) {
                         ready.await()
                         withContext(Dispatchers.Main) {
                             delay(300)
@@ -525,15 +529,183 @@ class DeliveryDeviceTest {
         assertEquals("0", web.js("sends"))
     }
 
+    @Test fun senderIsVerifiedAgainBeforeClick() = fixture { web, _, bridge ->
+        assertTrue(runCatching { bridge.account() }.exceptionOrNull() is RejectedAction)
+        web.js("""document.body.insertAdjacentHTML('beforeend','<a id="me" data-e2e="nav-profile" href="/@Owner">Me</a>')""")
+        assertEquals("owner", bridge.account())
+        val verified = DeliveryBridge.attach(web, "owner") { true }
+        val row = plan.next!!
+        verified.prepare(row, plan.messageFor(row)) {}
+        web.js("me.href='/@other'")
+        val error = runCatching { verified.submit(row, plan.messageFor(row)) }.exceptionOrNull()
+        assertTrue(error is RejectedAction && error.beforeClick)
+        assertEquals("0", web.js("sends"))
+    }
+
+    @Test fun todayIsKeptAcrossQueueReplacement() = fixture { web, store, bridge ->
+        val sent = runPlan(store, bridge)
+        assertTrue(sent.complete)
+        store.replace(sent, null)
+        store.replace(null, plan)
+        val reopened = DeliveryStore(web.context, "test-delivery")
+        val now = java.time.ZonedDateTime.now()
+        assertTrue(reopened.dailyPlan(plan, now).complete)
+        assertEquals("src", reopened.dailyPlan(plan, now.plusDays(1)).next!!.key)
+        assertEquals("1", web.js("sends"))
+    }
+
+    @Test fun dailyScheduleRequiresConfirmationAndCanBeDisabled() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("dailyFixture") == "true")
+        assumeTrue(android.os.Build.HARDWARE == "ranchu")
+        fixture { web, _, _ ->
+            val ctx = web.context as Activity
+            val store = DeliveryStore(ctx)
+            assertNull(store.load())
+            assertNull(DailySchedule.state.slot)
+            assertTrue(DailySchedule.exact(ctx) && QueueService.notifications(ctx))
+            val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+            suspend fun click(text: String) = withContext(Dispatchers.Default) {
+                // Compose exposes virtual descendants. Search those too, as a
+                // platform find-by-text query can stop at the ComposeView.
+                fun find(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+                    if (root.text?.toString() == text) return root
+                    for (index in 0 until root.childCount) {
+                        val child = root.getChild(index) ?: continue
+                        find(child)?.let { return it }
+                    }
+                    return null
+                }
+                repeat(45) {
+                    var node = automation.rootInActiveWindow?.let(::find)
+                    while (node != null && !node.isClickable) node = node.parent
+                    if (node?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true) return@withContext
+                    delay(150)
+                }
+                fail("Button not available: $text")
+            }
+            val dao = FriendsDb.dao(ctx)
+            assertTrue(dao.observe().first().isEmpty())
+            val panel = ComposeView(ctx)
+            try {
+                dao.save(listOf(Friend("src", "Nama")), replace = false)
+                dao.select(listOf("src"), true)
+                store.replace(null, plan)
+                web.js("""document.body.insertAdjacentHTML('beforeend','<a data-e2e="nav-profile" href="/@owner">Me</a>')""")
+                web.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                panel.setContent {
+                    MaterialTheme(colorScheme = colors) { DeliveryScreen(close = {}, web = web) }
+                }
+                ctx.addContentView(panel, ViewGroup.LayoutParams(-1, -1))
+                click("Cek akun & jadwalkan")
+                click("Batal")
+                assertNull(DailySchedule.state.slot)
+                click("Cek akun & jadwalkan")
+                click("Aktifkan jadwal")
+                withTimeout(5000) { while (DailySchedule.state.slot == null) delay(100) }
+                assertEquals("owner", DailySchedule.state.slot!!.sender)
+                click("Matikan jadwal")
+                withTimeout(5000) { while (DailySchedule.state.slot != null) delay(100) }
+                assertFalse(QueueService.active)
+                assertEquals("0", web.js("sends"))
+            } finally {
+                DailySchedule.disable(ctx)
+                (panel.parent as? ViewGroup)?.removeView(panel)
+                store.replace(store.load(), null)
+                dao.clear()
+            }
+        }
+    }
+
+    // Disposable emulator only, no network, one dummy contact. Exercise the
+    // real exact alarm and FGS after leaving the app and turning off the screen.
+    @Test fun scheduledAfterHomeAndScreenOff() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("dailyFixture") == "true")
+        assumeTrue(android.os.Build.HARDWARE == "ranchu")
+        fixture(110000L) { web, _, bridge ->
+            val ctx = web.context
+            val dao = FriendsDb.dao(ctx)
+            val store = DeliveryStore(ctx)
+            assertTrue(dao.observe().first().isEmpty())
+            assertNull(store.load())
+            assertNull(DailySchedule.state.slot)
+            assertTrue(DailySchedule.exact(ctx) && QueueService.notifications(ctx))
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            suspend fun key(name: String) = withContext(Dispatchers.IO) {
+                val fd = instrumentation.uiAutomation.executeShellCommand("input keyevent KEYCODE_$name")
+                android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).use { it.readBytes() }
+            }
+            val power = ctx.getSystemService(android.os.PowerManager::class.java)
+            val id = "u" + android.os.SystemClock.elapsedRealtime()
+            dao.save(listOf(Friend(id, "Nama")), replace = false)
+            try {
+                dao.select(listOf(id), true)
+                val saved = Delivery.create("Halo", RecipientSelection(dao.observe().first()))
+                store.replace(null, saved)
+                web.js("""
+                    list.firstElementChild.onclick=()=>{user.innerText='@$id'};
+                    user.innerText='@$id';
+                    document.body.insertAdjacentHTML('beforeend','<a data-e2e="nav-profile" href="/@owner">Me</a>')
+                """)
+                val sender = bridge.account()
+                assertEquals("owner", sender)
+                val time = java.time.LocalTime.now().plusSeconds(72)
+                val minute = time.hour * 60 + time.minute
+                assertTrue(DailySchedule.enable(web, saved, minute, sender))
+                val at = DailySchedule.state.slot!!.at
+                DailySchedule.fire(ctx, at - 1)
+                assertFalse(QueueService.active)
+                assertTrue((ctx as Activity).moveTaskToBack(true))
+                web.onPause()
+                key("SLEEP")
+                delay(1200)
+                assertFalse(power.isInteractive)
+                assertEquals("0", web.js("sends"))
+                while (DailySchedule.state.slot?.at == at) delay(250)
+                assertFalse(power.isInteractive)
+                assertTrue(DailySchedule.state.note, store.load()!!.complete)
+                assertTrue(DailySchedule.state.note, DailySchedule.state.slot!!.at > at)
+                assertFalse(QueueService.active)
+                assertEquals("1", web.js("sends"))
+                assertTrue(ctx.getSystemService(NotificationManager::class.java).activeNotifications.any {
+                    it.notification.extras.getCharSequence(android.app.Notification.EXTRA_TITLE) == "Jadwal selesai"
+                })
+                DailySchedule.fire(ctx, at)
+                assertFalse(QueueService.active)
+                DailySchedule.detached(web, "Uji muat ulang")
+                assertNull(DailySchedule.state.slot)
+                assertTrue(DailySchedule.state.note.contains("Uji muat ulang"))
+                assertEquals("1", web.js("sends"))
+            } finally {
+                withContext(NonCancellable) {
+                    key("WAKEUP")
+                    QueueService.command(QueueService.STOP)
+                    withTimeout(5000) { while (QueueService.active) delay(50) }
+                    DailySchedule.disable(ctx)
+                    store.replace(store.load(), null)
+                    dao.clear()
+                }
+            }
+        }
+    }
+
     // Opt in only on a disposable emulator with the exact synthetic inbox,
     // a blank plan, and POST_NOTIFICATIONS granted by the test harness.
     @Test fun foregroundNotificationPausesResumesAndStopsAfterHome() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("queueFixture") == "true")
         fixture { web, _, _ ->
             val ctx = web.context
-            val choices = RecipientSelection(FriendsDb.dao(ctx).observe().first())
+            val dao = FriendsDb.dao(ctx)
             val live = DeliveryStore(ctx)
             assertNull(live.load())
+            val seed = android.os.Build.HARDWARE == "ranchu" && dao.observe().first().isEmpty()
+            if (seed) {
+                val fake = listOf(Friend("arya.uji", "Arya"), Friend("bunga_uji", "Bunga"),
+                    Friend("group:klub baca", "Klub Baca"), Friend("group:tim pagi 🔥", "Tim Pagi 🔥"),
+                    Friend("raka_uji", "Raka"), Friend("tara.uji", "Tara"))
+                dao.save(fake, replace = false)
+                dao.select(fake.map { it.key }, true)
+            }
+            val choices = RecipientSelection(dao.observe().first())
             val queue = Delivery.create("Halo", choices)
             assertEquals(listOf("arya.uji", "bunga_uji", "group:klub baca", "group:tim pagi 🔥",
                 "raka_uji", "tara.uji"), queue.targets.map { it.key })
@@ -573,6 +745,7 @@ class DeliveryDeviceTest {
                 withContext(NonCancellable) {
                     withTimeout(4000) { while (QueueService.active) delay(50) }
                     live.replace(live.load(), null)
+                    if (seed) dao.clear()
                 }
             }
         }

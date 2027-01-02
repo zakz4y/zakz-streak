@@ -24,6 +24,37 @@
             return result('failed');
         if (el.matches('[role="dialog"],[aria-modal="true"]')) return result('overlay');
     }
+    // Only the signed-in profile control or TikTok's own app context can
+    // identify the sender. Never take an @handle from a chat or recommendation.
+    if (action === 'account' || request.sender) {
+        const names = new Set();
+        const add = value => {
+            if (typeof value === 'string' && /^[a-z0-9_.]{1,24}$/i.test(value) && !value.endsWith('.'))
+                names.add(value.toLowerCase());
+        };
+        if (all('[data-e2e="top-login-button"],[data-e2e="nav-login-button"],[data-e2e="login-button"]')
+            .some(shown)) return result('sender');
+        for (const profile of all('[data-e2e="nav-profile"],[data-e2e="profile-icon"],' +
+            '[data-e2e="profile-anchor"],[data-e2e="profile-tab"],[data-e2e="nav-profile-icon"]')) {
+            if (!shown(profile) || profile.closest(panels + ',[data-e2e="chat-list"],[data-e2e*="conversation-item"]')) continue;
+            const link = profile.closest('a[href]') || profile.querySelector('a[href]');
+            if (!link) continue;
+            const url = new URL(link.getAttribute('href'), location.href);
+            if (url.origin === location.origin) add(url.pathname.match(/^\/@([\w.]+)\/?$/)?.[1]);
+        }
+        const node = document.getElementById('__UNIVERSAL_DATA_FOR_REHYDRATION__');
+        if (node?.tagName === 'SCRIPT') {
+            try {
+                const app = JSON.parse(node.textContent)?.__DEFAULT_SCOPE__?.['webapp.app-context'];
+                if (app?.isLogin === false || app?.isLoggedIn === false) return result('sender');
+                add(app?.user?.uniqueId);
+            } catch (_) { /* a visible, unambiguous profile link can still be used */ }
+        }
+        if (names.size !== 1) return result('sender');
+        const [sender] = names;
+        if (request.sender && sender !== request.sender) return result('sender');
+        if (action === 'account') return {code:'account', sender};
+    }
     const group = key.startsWith('group:');
     const current = () => {
         const h = scan('deliveryHeader');

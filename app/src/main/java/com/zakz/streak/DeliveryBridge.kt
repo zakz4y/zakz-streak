@@ -8,10 +8,11 @@ import kotlin.coroutines.resume
 internal class DeliveryBridge private constructor(
     private val web: WebView,
     private val script: String,
+    private val sender: String?,
     private val ready: () -> Boolean,
 ) {
     companion object {
-        suspend fun attach(web: WebView, ready: () -> Boolean): DeliveryBridge {
+        suspend fun attach(web: WebView, sender: String? = null, ready: () -> Boolean): DeliveryBridge {
             val origin = web.url.orEmpty()
             if (!TikTokSite.isMessagesPage(origin) || TikTokSite.trustedHost(origin) !in setOf("www.tiktok.com", "tiktok.com"))
                 throw PageUnavailable("Masuk ke TikTok dan buka halaman Pesan.")
@@ -20,7 +21,7 @@ internal class DeliveryBridge private constructor(
                 "((request) => ${read("delivery.js")}\n(request, ${read("scan.js")}, " +
                     "${read("composer.js")}, ${read("receipt.js")}))"
             }
-            return DeliveryBridge(web, script) {
+            return DeliveryBridge(web, script, sender) {
                 ready() && web.isAttachedToWindow && TikTokSite.sameScanPage(origin, web.url.orEmpty())
             }
         }
@@ -28,11 +29,14 @@ internal class DeliveryBridge private constructor(
 
     private var firstSearch = true
 
+    suspend fun account(): String = run("account", Destination("", ""), "")
+
     private suspend fun run(action: String, row: Destination, text: String, first: Boolean = false): String {
         currentCoroutineContext().ensureActive()
         if (!ready()) throw PageUnavailable("WebView berubah. Buka kembali halaman Pesan.")
         val input = JSONObject().put("action", action).put("key", row.key).put("label", row.label)
             .put("text", text).put("first", first).put("resetStats", first && firstSearch)
+        if (sender != null) input.put("sender", sender)
         if (first) firstSearch = false
         val raw = withTimeoutOrNull(4500) {
             suspendCancellableCoroutine<String> { c ->
@@ -40,11 +44,16 @@ internal class DeliveryBridge private constructor(
             }
         } ?: throw PageUnavailable("WebView tidak merespons. Periksa chat.")
         if (!ready()) throw PageUnavailable("Halaman berubah. Periksa chat.")
-        val code = runCatching { JSONObject(raw).getString("code") }.getOrNull()
+        val result = runCatching { JSONObject(raw) }.getOrNull()
+        val code = result?.optString("code")
+        if (action == "account" && code == "account")
+            return result.optString("sender").takeIf { it.isUsername() }
+                ?: throw RejectedAction("Profil pengirim belum terbaca.")
         if (code == "history" && action == "check") return code
         val note = when (code) {
             "ready", "opened", "scroll", "loading", "end", "target", "staged", "clicked",
             "sent", "outgoing", "noNew", "unclear", "pending", "observing" -> return code
+            "sender" -> "Akun pengirim berubah atau profil belum terbaca. Periksa login TikTok."
             "captcha" -> "TikTok meminta verifikasi. Selesaikan di TikTok."
             "limit" -> "Batas pengiriman TikTok. Tunggu sampai pembatasan berakhir."
             "failed" -> "TikTok melaporkan kegagalan kirim."

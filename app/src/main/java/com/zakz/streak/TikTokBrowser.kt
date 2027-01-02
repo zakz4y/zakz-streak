@@ -123,6 +123,7 @@ class TikTokBrowser : ComponentActivity() {
 
     private fun disposePage() {
         page.view?.let {
+            DailySchedule.detached(it, "Halaman ditutup")
             QueueService.interrupt(it, "Halaman ditutup")
             ProbeService.detach(it)
         }
@@ -141,6 +142,7 @@ class TikTokBrowser : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        DailySchedule.restore(this)
         page.view?.onResume()
     }
 
@@ -347,6 +349,7 @@ private class TikTokPage(val startUrl: String) : WebViewClient() {
     }
 
     override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+        DailySchedule.detached(view, "Halaman dimuat ulang")
         QueueService.interrupt(view, "Halaman dimuat ulang")
         ProbeService.detach(view)
         val current = ++navigation
@@ -370,7 +373,10 @@ private class TikTokPage(val startUrl: String) : WebViewClient() {
     // TikTok can switch from login to Messages without replacing the document.
     override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
         if (view !== this.view) return
-        if (isReload || !TikTokSite.isMessagesPage(url)) QueueService.interrupt(view, "Halaman Pesan berubah")
+        if (isReload || !TikTokSite.isMessagesPage(url)) {
+            DailySchedule.detached(view, "Halaman Pesan berubah")
+            QueueService.interrupt(view, "Halaman Pesan berubah")
+        }
         if (TikTokSite.trustedHost(url) != null) {
             viewport?.showRoute(url)
             viewport?.applyLayout()
@@ -390,8 +396,11 @@ private class TikTokPage(val startUrl: String) : WebViewClient() {
     }
 
     override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
-        if (response.statusCode == 429 && TikTokSite.trustedHost(request.url.toString()) != null)
-            QueueService.interrupt(view, "TikTok membatasi permintaan (429). Tunggu sebelum mencoba lagi.")
+        if (response.statusCode == 429 && TikTokSite.trustedHost(request.url.toString()) != null) {
+            val note = "TikTok membatasi permintaan (429). Tunggu sebelum mencoba lagi."
+            DailySchedule.detached(view, note)
+            QueueService.interrupt(view, note)
+        }
         if (request.isForMainFrame) fail("TikTok mengembalikan kode HTTP " + response.statusCode +
             ". Coba lagi nanti atau ganti mode tampilan.")
     }
@@ -407,7 +416,7 @@ private class TikTokPage(val startUrl: String) : WebViewClient() {
     }
 
     private fun fail(message: String) {
-        view?.let { QueueService.interrupt(it, message) }
+        view?.let { DailySchedule.detached(it, message); QueueService.interrupt(it, message) }
         view?.let(ProbeService::detach)
         view?.visibility = android.view.View.GONE
         error = message
