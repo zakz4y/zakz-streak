@@ -1,6 +1,22 @@
-# Zakz Streak · 0.6.4
+# Zakz Streak · 0.7.0
 
-[Unduh APK Android 0.6.4](https://github.com/zakz4y/zakz-streak/releases/download/v0.6.4/Zakz-Streak-0.6.4-debug.apk) · [Catatan rilis dan SHA-256](https://github.com/zakz4y/zakz-streak/releases/tag/v0.6.4)
+[Unduh APK Android 0.7.0](https://github.com/zakz4y/zakz-streak/releases/download/v0.7.0/Zakz-Streak-0.7.0-debug.apk) · [Catatan rilis dan SHA-256](https://github.com/zakz4y/zakz-streak/releases/tag/v0.7.0)
+
+## Melanjutkan antrean di 0.7.0
+
+Pasang APK langsung di atas 0.6.4. Pertahankan antrean yang sama agar penerima yang sudah tercatat **Terkirim** tetap dilewati. Jika sebelumnya aplikasi berhenti dengan pesan **Identitas chat tidak dapat dipastikan**, penerima tersebut kini berstatus **Belum dikirim**. Setelah memeriksa pilihan dan akun aktif, pilih **Coba lagi** untuk mengembalikannya ke daftar tunggu. Pengiriman baru dimulai setelah konfirmasi **Mulai antrean**.
+
+- **Grup.** Pemindai dan antrean membaca blok profil yang sama. Pencocokan tujuan memerlukan nama yang sesuai dan penanda grup atau jumlah anggota di profil aktif. Nama saja dapat disimpan untuk ditinjau. Aplikasi tidak mengirim jika bukti grup belum cukup atau ada dua kandidat bernama sama di daftar yang dimuat.
+- **Tampilan.** Mode desktop Pesan menggunakan bidang WebView 1280 × 1280 piksel fisik. Halaman diberi lebar 1280 piksel CSS dan WebView menyesuaikan skalanya. Zoom dan geser dua jari tetap bekerja pada bidang luar. Aplikasi memeriksa apakah baris daftar tertutup atau transparan dan meminta penggambaran ulang setelah klik kirim.
+- **Diagnostik.** Buka **⋮ → Diagnostik DOM** di halaman Pesan yang sama. Bagian **Sampel antrean** merangkum pemeriksaan sejak antrean terakhir dimulai, termasuk jumlah sampel bermasalah setelah klik, tinggi tampilan minimum, pergeseran terbesar dan jumlah minimum baris yang dapat disentuh. Ringkasan ini hanya berisi angka dan hilang saat halaman dimuat ulang. Pemeriksaan elemen halaman tidak memastikan semua piksel tergambar.
+
+### Pengujian 0.7.0
+
+Seluruh 33 tes unit dan 32 skenario Chromium offline lulus. Dari 49 tes Android, 48 lulus pada putaran pertama. Tes notifikasi lulus saat diulang setelah enam kontak tiruan disiapkan kembali di emulator. Android Lint tidak menemukan masalah.
+
+Pengujian memakai Android 15, WebView 124 dan layar efektif 1220 × 2712 pada 520 dpi. Tes memeriksa ukuran halaman, sentuhan, penguncian, serta piksel sidebar dan kolom pesan sebelum dan sesudah kontak berpindah urutan. Simulasi empat chat pribadi dan dua grup memeriksa satu kiriman tiruan per tujuan. Tidak ada pengiriman ke akun sungguhan. Tampilan TikTok pada POCO fisik dengan HyperOS belum diverifikasi untuk versi ini.
+
+Untuk mengulang simulasi, jalankan `node tools/check-webview.cjs` setelah membangun APK. Skrip memerlukan Node.js, Playwright dengan Chromium dan `unzip`. Semua halaman pengujian memakai data fiktif dan akses jaringan diblokir.
 
 ## Pesan keluar dan posisi halaman di 0.6.4
 
@@ -81,7 +97,8 @@ Sejak 0.6.0, aplikasi mengganti forward dengan pengiriman per chat di WebView de
 | Status lokal | Arti dan transisi |
 | --- | --- |
 | `pending` | Menunggu giliran. Aplikasi memeriksa identitas, izin, draf dan tombol. |
-| `needs_retry` | Status pengaman yang disimpan sebelum klik kirim. Tetap tertahan bila hasil belum jelas, halaman berubah, muncul CAPTCHA, pembatasan atau kesalahan DOM. |
+| `not_sent` | **Belum dikirim**. Pemeriksaan berhenti sebelum klik kirim. Hanya bisa dikembalikan ke daftar tunggu. |
+| `needs_retry` | **Perlu diperiksa**. Status pengaman yang disimpan tepat sebelum klik kirim. Bila proses terputus atau hasilnya belum jelas, periksa chat asli sebelum memilih tindakan. |
 | `failed` | TikTok melaporkan kegagalan. Sama seperti `needs_retry`, status ini menghentikan antrean sampai pengguna memilih `pending` atau `sent` secara manual. |
 | `sent` | Ada penanda terkirim, pesan keluar baru terdeteksi stabil di chat, atau pengguna mengonfirmasi secara manual. Lihat **Log status** untuk mengetahui alasannya. Tidak dikirim ulang dalam antrean yang sama. |
 

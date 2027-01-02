@@ -6,18 +6,16 @@ import org.junit.Test
 class MessageViewportTest {
     @Test fun desktopIsSquareInPortraitLandscapeAndSplitScreen() {
         for ((width, height) in listOf(750 to 1450, 2340 to 1080, 1080 to 2160, 690 to 820, 720 to 510, 3000 to 1920)) {
-            for (density in listOf(1f, 2f, 2.875f)) {
-                val size = webSize(width, height, density, true)
-                assertEquals(1280f, size.width / density, 0.01f)
-                assertEquals(size.width, size.height)
-                assertEquals(minOf(width, height).toFloat(), size.width * size.scale, 0.1f)
-            }
+            val size = webSize(width, height, true)
+            assertEquals(1280, size.width)
+            assertEquals(size.width, size.height)
+            assertEquals(minOf(width, height).toFloat(), size.width * size.scale, 0.1f)
         }
     }
 
     @Test fun phoneAndEmptySpaceKeepNaturalSize() {
-        assertEquals(WebSize(750, 1450, 1f), webSize(750, 1450, 2f, false))
-        assertEquals(WebSize(0, 100, 1f), webSize(0, 100, 2f, true))
+        assertEquals(WebSize(750, 1450, 1f), webSize(750, 1450, false))
+        assertEquals(WebSize(0, 100, 1f), webSize(0, 100, true))
     }
 
     @Test fun panIsBoundedAndZoomKeepsThePinchedPointUnderTheFingers() {

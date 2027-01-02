@@ -13,7 +13,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlin.math.hypot
-import kotlin.math.roundToInt
 
 internal const val DESKTOP_WIDTH = 1280
 internal const val MAX_ZOOM = 4f
@@ -29,9 +28,11 @@ internal class MessageWebView(context: Context) : WebView(context) {
 
 internal data class WebSize(val width: Int, val height: Int, val scale: Float)
 
-internal fun webSize(width: Int, height: Int, density: Float, fit: Boolean): WebSize {
+internal fun webSize(width: Int, height: Int, fit: Boolean): WebSize {
     if (!fit || width <= 0 || height <= 0) return WebSize(width, height, 1f)
-    val side = (DESKTOP_WIDTH * density).roundToInt().coerceAtLeast(1)
+    // In Messages the page scale maps one CSS pixel to one physical pixel.
+    // Avoid a density-multiplied surface extending far below the window.
+    val side = DESKTOP_WIDTH
     return WebSize(side, side, minOf(width, height).toFloat() / side)
 }
 
@@ -106,9 +107,10 @@ internal class MessageViewport(
         removeCallbacks(recover)
         keyboardVisible = false
         (web as? MessageWebView)?.manualInputLocked = fit && locked
+        web.setInitialScale(if (fit) 100 else 0)
         web.settings.apply {
-            useWideViewPort = !fit
-            loadWithOverviewMode = desktop && !fit
+            useWideViewPort = true
+            loadWithOverviewMode = desktop
             // Never change Chromium's visual viewport when zooming the square.
             builtInZoomControls = false
             setSupportZoom(!fit)
@@ -122,7 +124,7 @@ internal class MessageViewport(
 
     fun applyLayout(restore: Boolean = false) {
         if (desktop) web.evaluateJavascript(
-            "$layoutScript\n(${fitted && outerLocked}, ${fitted && locked}, ${fitted && restore})", null
+            "$layoutScript\n(${fitted && outerLocked}, ${fitted && locked}, ${fitted && restore}, ${if (fitted) DESKTOP_WIDTH else 0})", null
         )
     }
 
@@ -244,7 +246,7 @@ internal class MessageViewport(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val h = MeasureSpec.getSize(heightMeasureSpec)
-        val size = webSize(w, h, resources.displayMetrics.density, fitted)
+        val size = webSize(w, h, fitted)
         web.measure(MeasureSpec.makeMeasureSpec(size.width, MeasureSpec.EXACTLY),
             MeasureSpec.makeMeasureSpec(size.height, MeasureSpec.EXACTLY))
         setMeasuredDimension(w, h)

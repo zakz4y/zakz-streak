@@ -10,7 +10,8 @@ import kotlin.random.Random
 internal const val OUTGOING_NOTE = "Pesan keluar terlihat di chat"
 
 internal enum class Outcome(val label: String) {
-    PENDING("Menunggu"), SENT("Terkirim"), FAILED("Gagal"), NEEDS_RETRY("Perlu diperiksa")
+    PENDING("Menunggu"), SENT("Terkirim"), NOT_SENT("Belum dikirim"),
+    FAILED("Gagal"), NEEDS_RETRY("Perlu diperiksa")
 }
 
 internal data class Destination(
@@ -19,7 +20,7 @@ internal data class Destination(
 ) {
     val group get() = key.startsWith("group:")
     val identity get() = if (group) "$label · Grup" else "@$key"
-    val blocked get() = outcome == Outcome.NEEDS_RETRY || outcome == Outcome.FAILED
+    val blocked get() = outcome != Outcome.PENDING && outcome != Outcome.SENT
 }
 
 internal data class QueueEvent(val time: Long, val key: String, val detail: String)
@@ -66,7 +67,8 @@ internal data class Delivery(
         val row = targets.single { it.key == key }
         require(when (row.outcome) {
             Outcome.SENT -> false
-            Outcome.PENDING -> row == next && outcome in listOf(Outcome.FAILED, Outcome.NEEDS_RETRY)
+            Outcome.PENDING -> row == next && outcome in listOf(Outcome.NOT_SENT, Outcome.NEEDS_RETRY)
+            Outcome.NOT_SENT -> outcome == Outcome.PENDING
             Outcome.NEEDS_RETRY, Outcome.FAILED -> true
         })
         return copy(targets = targets.map {
@@ -107,7 +109,11 @@ internal class DeliveryStore(context: Context, file: String = "delivery") {
                     "CHECK" -> Outcome.NEEDS_RETRY
                     else -> Outcome.valueOf(old.uppercase())
                 }
-                Destination(row.getString("key"), row.getString("label"), status, row.optString("note"))
+                val note = row.optString("note")
+                // 0.6.x emitted this exact error only in prepare(), before the click.
+                val beforeClick = status == Outcome.NEEDS_RETRY && note == "Identitas chat tidak dapat dipastikan."
+                Destination(row.getString("key"), row.getString("label"),
+                    if (beforeClick) Outcome.NOT_SENT else status, note)
             }, doc.optInt("batch", 5), doc.optInt("extra", 0),
             List(log.length()) { index ->
                 val row = log.getJSONObject(index)

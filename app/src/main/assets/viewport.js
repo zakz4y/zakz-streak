@@ -1,11 +1,35 @@
 // Locking manual composition and locking the outer scroll are independent.
 // Leave both native chat scrollers, their spacers and any existing draft intact.
-((outer, touch = false, restore = false) => {
+((outer, touch = false, restore = false, desktopWidth = 0) => {
     const key = '__zakzInboxLayout';
     const inbox = () => location.protocol === 'https:' &&
         /^(www\.)?tiktok\.com$/.test(location.host) && /^\/messages(?:\/|$)/.test(location.pathname);
     const root = document.documentElement;
     const visual = window.visualViewport;
+    // Let Chromium fit the declared width. A hand-computed reciprocal density
+    // rounds differently from WebView at fractional densities (e.g. 520 dpi).
+    const metaKey = '__zakzDesktopViewport';
+    function releaseMeta() {
+        const saved = window[metaKey];
+        if (!saved) return;
+        if (saved.node.content === saved.applied) {
+            if (saved.added) saved.node.remove();
+            else if (saved.original === null) saved.node.removeAttribute('content');
+            else saved.node.content = saved.original;
+        }
+        delete window[metaKey];
+    }
+    if (desktopWidth && inbox() && document.head) {
+        const applied = 'width=' + desktopWidth + ',user-scalable=no';
+        const existing = document.head.querySelector('meta[name="viewport" i]');
+        if (!existing || existing.content !== applied) {
+            const node = existing || document.createElement('meta');
+            window[metaKey] = {node, added:!existing, original:node.getAttribute('content'), applied};
+            node.name = 'viewport';
+            node.content = applied;
+            if (!existing) document.head.appendChild(node);
+        }
+    } else releaseMeta();
     const footer = '[data-e2e="dm-new-chat_bottom"],[data-e2e="message-input-area"],[data-e2e="dm-new-chat-bottom"]';
     const pane = '[data-e2e="dm-new-chatbox"],[data-e2e="dm-chatbox"],[data-e2e="chat-box"]';
     const sensitive = el => el instanceof Element && (el.closest(footer) ||
@@ -85,7 +109,7 @@
         for (const type of inputs) window.removeEventListener(type, guard, true);
         delete window[key];
     }
-    function checkRoute() { if (!inbox()) dispose(); }
+    function checkRoute() { if (!inbox()) { releaseMeta(); dispose(); } }
     const observer = new MutationObserver(apply);
     window[key] = {dispose, update};
     window.addEventListener('scroll', keepOrigin, {capture:true, passive:true});

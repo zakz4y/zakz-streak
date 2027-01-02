@@ -184,6 +184,7 @@ internal fun DeliveryScreen(
                         Text(when {
                             QueueService.paused -> "Dijeda. Pesan yang sudah diproses tetap diperiksa."
                             active -> QueueService.status
+                            blocked?.outcome == Outcome.NOT_SENT -> "Belum dikirim · ${blocked.identity}\n${blocked.note}"
                             blocked != null -> "Dijeda · ${blocked.identity}\n${blocked.note.ifBlank { "Periksa hasil di TikTok." }}"
                             plan.complete -> "Semua penerima sudah diproses."
                             !valid -> "Pilihan berubah. Periksa daftar atau buat antrean baru."
@@ -192,7 +193,8 @@ internal fun DeliveryScreen(
                         }, color = if (blocked != null && !active) colors.error else colors.onSurfaceVariant)
                         if (blocked != null && !active) {
                             Row {
-                                TextButton(onClick = { prompt = Prompt.SENT }, enabled = !busy) { Text("Sudah terkirim") }
+                                if (blocked.outcome != Outcome.NOT_SENT)
+                                    TextButton(onClick = { prompt = Prompt.SENT }, enabled = !busy) { Text("Sudah terkirim") }
                                 TextButton(onClick = { prompt = Prompt.RETRY }, enabled = !busy) { Text("Coba lagi") }
                             }
                         }
@@ -229,7 +231,7 @@ internal fun DeliveryScreen(
             if (!active) {
                 TextButton(onClick = { help = true }) { Text("Pengaturan latar belakang · HyperOS") }
                 if (web != null && QueueService.status.isNotBlank() && blocked == null && plan?.complete == false &&
-                    !QueueService.status.startsWith("Selesai"))
+                    !QueueService.status.startsWith("Selesai") && !QueueService.status.startsWith("Dijeda"))
                     Text(QueueService.status, style = MaterialTheme.typography.bodySmall, color = colors.primary)
             }
             if (error.isNotEmpty()) Text(error, color = colors.error)
@@ -268,7 +270,9 @@ internal fun DeliveryScreen(
         text = { Text(when (ask) {
             Prompt.NEW -> "Riwayat lama akan dihapus. Membuat antrean baru dapat mengirim ulang ke penerima yang sama."
             Prompt.START -> "Mulai dari ${plan.next?.identity}. Pesan sungguhan akan dikirim satu per satu, termasuk saat aplikasi di latar belakang. Pastikan akun benar dan penerima setuju. Navigasi bisa menandai chat sebagai dibaca."
-            Prompt.RETRY -> "Pastikan pesan belum terkirim dan pembatasan sudah berakhir. Kontak akan kembali menunggu sampai kamu menekan Mulai."
+            Prompt.RETRY -> if (blocked?.outcome == Outcome.NOT_SENT)
+                "Pesan belum dikirim. Penerima ini akan diperiksa ulang saat kamu memulai antrean. Penerima yang sudah selesai tetap dilewati."
+                else "Pastikan pesan belum terkirim dan pembatasan sudah berakhir. Kontak akan kembali menunggu sampai kamu menekan Mulai."
             Prompt.SENT -> "Konfirmasi hanya setelah melihat pesan terkirim di TikTok. Kontak ini tidak akan dikirimi lagi dalam antrean ini."
             Prompt.STOP -> "Pesan yang sudah dikirim tidak dapat dibatalkan. Periksa hasil terakhir sebelum memulai lagi."
         }) },
@@ -279,7 +283,8 @@ internal fun DeliveryScreen(
                 Prompt.START -> if (Build.VERSION.SDK_INT >= 33 && !context.getSystemService(NotificationManager::class.java).areNotificationsEnabled())
                     permission.launch(Manifest.permission.POST_NOTIFICATIONS) else begin()
                 Prompt.RETRY -> if (blocked != null) persist(plan.update(blocked.key, Outcome.PENDING, "Disiapkan ulang secara manual"))
-                Prompt.SENT -> if (blocked != null) persist(plan.update(blocked.key, Outcome.SENT, "Dikonfirmasi manual"))
+                Prompt.SENT -> if (blocked != null && blocked.outcome != Outcome.NOT_SENT)
+                    persist(plan.update(blocked.key, Outcome.SENT, "Dikonfirmasi manual"))
                 Prompt.STOP -> QueueService.command(QueueService.STOP)
             }
         }) { Text(if (ask == Prompt.START) "Mulai kirim" else "Ya, lanjutkan") } },

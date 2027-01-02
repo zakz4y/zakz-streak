@@ -94,6 +94,51 @@ class DeliveryDeviceTest {
         return requireNotNull(store.load())
     }
 
+    private val groupPlan = Delivery.create("uji", RecipientSelection(listOf(
+        Friend("group:tim uji 🔥", "Tim Uji 🔥", selected = true)
+    )))
+
+    @Test fun verifiesUnmarkedGroupOnTheSameProfileUsedByScan() = fixture { web, store, bridge ->
+        web.js("""
+            list.firstElementChild.textContent='Tim Uji 🔥';
+            list.firstElementChild.onclick=()=>{
+                document.querySelector('header').outerHTML='<div role="link" style="height:72px">'+
+                    '<img width="32" height="32"><div>Tim Uji 🔥</div><small>6 anggota</small></div>';
+            };
+        """.trimIndent())
+        val report = runPlan(store, bridge, groupPlan)
+        assertTrue(report.log.toString(), report.complete)
+        assertEquals("1", web.js("sends"))
+        val data = ScanPage.attach(web) { true }.read("diagnose")
+        assertTrue(data.getBoolean("groupVerified"))
+        assertTrue(data.getInt("polls") >= 5)
+        assertFalse(data.toString().contains("Tim Uji"))
+    }
+
+    @Test fun unverifiedGroupNeverUsesAMemberCountInHistory() = fixture { web, store, bridge ->
+        web.js("""
+            list.firstElementChild.textContent='Tim Uji 🔥';
+            list.firstElementChild.onclick=()=>{};
+            document.querySelector('header').innerHTML='<div>Tim Uji 🔥</div><small hidden>6 anggota</small>';
+            historyList.innerHTML='<header>Tim Uji 🔥<span>9 members</span></header>';
+        """.trimIndent())
+        val report = runPlan(store, bridge, groupPlan)
+        assertEquals(Outcome.NOT_SENT, report.blocked?.outcome)
+        assertEquals("true", web.js("sends===0 && draft.value===''"))
+    }
+
+    @Test fun oldIdentityPauseMigratesWithoutChangingCompletedContacts() = fixture { _, store, _ ->
+        val old = """{"text":"x","targets":[{"key":"a","label":"A","outcome":"sent"},
+            {"key":"group:tim","label":"Tim","outcome":"needs_retry","note":"Identitas chat tidak dapat dipastikan."}]}"""
+        store.prefs.edit().putString("session", old).apply()
+        val existing = store.load()!!
+        assertEquals(Outcome.NOT_SENT, existing.blocked?.outcome)
+        val retry = existing.update("group:tim", Outcome.PENDING, "ulang")
+        store.replace(existing, retry)
+        assertEquals(1, store.load()!!.sent)
+        assertEquals("group:tim", store.load()!!.next?.key)
+    }
+
     @Test fun sendAndVerifyNewOutgoingReceipt() = fixture { web, store, bridge ->
         val report = runPlan(store, bridge)
         assertTrue(report.log.toString(), report.complete)
@@ -245,7 +290,7 @@ class DeliveryDeviceTest {
     @Test fun captchaAndLimitStopBeforeChangingDraft() = fixture { web, store, bridge ->
         web.js("document.body.insertAdjacentHTML('beforeend','<div role=alert id=captcha>Captcha</div>')")
         val blocked = runPlan(store, bridge)
-        assertEquals(Outcome.NEEDS_RETRY, blocked.blocked?.outcome)
+        assertEquals(Outcome.NOT_SENT, blocked.blocked?.outcome)
         assertTrue(blocked.blocked!!.note.contains("verifikasi"))
         store.replace(blocked, null)
         web.js("captcha.outerHTML='<div role=alert>Too many requests</div>'")
@@ -476,7 +521,7 @@ class DeliveryDeviceTest {
         while (web.js("draft.value.length") == "0") delay(25)
         run.cancel(PageInterrupted("Halaman dimuat ulang"))
         run.join()
-        assertEquals(Outcome.NEEDS_RETRY, store.load()!!.blocked?.outcome)
+        assertEquals(Outcome.NOT_SENT, store.load()!!.blocked?.outcome)
         assertEquals("0", web.js("sends"))
     }
 

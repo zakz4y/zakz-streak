@@ -56,7 +56,13 @@ internal class QueueRunner(
                 is CancellationException -> e.message ?: "Dihentikan"
                 else -> "Terjadi kesalahan. Periksa hasil di TikTok."
             }
-            val outcome = if (e is RejectedAction && e.failed) Outcome.FAILED else Outcome.NEEDS_RETRY
+            // reserve() is persisted before the click. After that boundary only
+            // a definite rejection from the page can rule out a submission.
+            val outcome = when {
+                plan.blocked == null || (e is RejectedAction && e.beforeClick) -> Outcome.NOT_SENT
+                e is RejectedAction && e.failed -> Outcome.FAILED
+                else -> Outcome.NEEDS_RETRY
+            }
             val row = current
             val updated = if (row != null && plan.targets.single { it.key == row.key }.outcome != Outcome.SENT &&
                 (e !is CancellationException || plan.blocked != null || e is PageInterrupted)) {

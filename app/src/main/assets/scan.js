@@ -76,6 +76,19 @@
         return title;
     }
 
+    // Only the identity block chosen by locateHeader can confirm the group.
+    // A bare title is useful when scanning, but can be a loading personal chat.
+    function groupProof(el, title) {
+        const visible = n => shown(n) && !n.closest(blocked + ',[aria-busy="true"]');
+        if ([el, ...all(el, groupLabel)].some(n => n.matches(groupLabel) && visible(n) &&
+            n.innerText.trim().split('\n')[0].replace(/\s+/g, ' ') === title)) return true;
+        const count = /^\(?\s*[1-9]\d*\s*(members?|anggota|participants?|orang)\s*\)?$/i;
+        // Read a separate subtitle only. A title such as "Team 3 members",
+        // a hidden node, a preview or message text must never count as proof.
+        return all(el, 'div,span,small,p,strong').some(n => visible(n) &&
+            !n.closest('button,[role="status"],' + messageArea) && count.test(n.innerText.trim()));
+    }
+
     function eligible(el) {
         if (el.closest(messageArea) || el.querySelector(messageArea)) return false;
         const container = el.closest(excluded);
@@ -209,8 +222,9 @@
         ids.delete('');
         if (ids.size === 0) {
             const groupName = groupTitle(el);
-            if (diagnostic) return {hasHeader:true, group:!!groupName};
-            return groupName ? {hasHeader:true, groupName, photo:photoOf(root.querySelector('img'))} : {hasHeader:true};
+            const groupVerified = !!groupName && groupProof(el, groupName);
+            if (diagnostic) return {hasHeader:true, group:!!groupName, groupVerified};
+            return groupName ? {hasHeader:true, groupName, groupVerified, photo:photoOf(root.querySelector('img'))} : {hasHeader:true};
         }
         if (diagnostic || ids.size !== 1) return {hasHeader:true, unique:ids.size === 1, ambiguous:ids.size > 1};
         const username = Array.from(ids)[0];
@@ -238,6 +252,12 @@
         const bottom = Math.min(innerHeight, rect?.bottom ?? innerHeight);
         const height = Math.max(0, bottom - top);
         let visible = 0, hit = 0, first = bottom, index = -1;
+        function opaque(row) {
+            if (row.checkVisibility) return row.checkVisibility({checkOpacity:true, checkVisibilityCSS:true});
+            for (let n = row; n; n = n.parentElement)
+                if (getComputedStyle(n).opacity === '0') return false;
+            return true;
+        }
         for (const row of entries) {
             const r = row.getBoundingClientRect();
             const y1 = Math.max(r.top, top), y2 = Math.min(r.bottom, bottom);
@@ -247,14 +267,14 @@
                 index = Number(row.closest('[data-index]')?.dataset.index ?? -1);
             }
             visible++;
-            if (command === 'diagnose' &&
-                row.contains(document.elementFromPoint((r.left + r.right) / 2, (y1 + y2) / 2))) hit++;
+            if (opaque(row) && row.contains(document.elementFromPoint(
+                (Math.max(0, r.left) + Math.min(innerWidth, r.right)) / 2, (y1 + y2) / 2))) hit++;
         }
         const gap = Math.max(0, Math.round(first - top));
         const scroll = Math.round(box?.scrollTop || 0);
         // A virtual spacer can cover just the upper half while the bottom
         // rows remain mounted. Don't treat that partial render as stable.
-        const blank = !visible || (!!box && height > 200 && gap >= height * .45);
+        const blank = !hit || (!!box && height > 200 && gap >= height * .45);
         return {entries, box, top, bottom, blank,
             stamp:[scroll, Math.round(height), index, visible, gap].join('/'),
             metrics:{sidebarRows:entries.length, sidebarScroll:!!scrollable(box),
@@ -262,7 +282,28 @@
                 sidebarY:scroll, sidebarHeight:Math.round(height)}};
     }
     // Internal to the injected delivery script. Never serialize DOM references.
-    if (command === 'deliveryList') return sidebarState();
+    const statsKey = '__zakzViewStats';
+    if (command === 'deliveryList' || command === 'deliveryReceipt') {
+        const state = sidebarState();
+        // Only numeric measurements survive the poll. No names, IDs, text,
+        // images or DOM nodes are kept in the diagnostic record.
+        const vv = window.visualViewport;
+        const height = Math.round(vv?.height ?? innerHeight);
+        const m = state.metrics;
+        const s = window[statsKey] ||= {samples:0, empty:0, after:0,
+            minHeight:height, maxOffset:0, minHit:m.sidebarHit, maxGap:0, maxScroll:0};
+        s.samples++;
+        if (state.blank) {
+            s.empty++;
+            if (command === 'deliveryReceipt') s.after++;
+        }
+        s.minHeight = Math.min(s.minHeight, height);
+        s.maxOffset = Math.max(s.maxOffset, Math.round(vv?.offsetTop || 0));
+        s.minHit = Math.min(s.minHit, m.sidebarHit);
+        s.maxGap = Math.max(s.maxGap, m.sidebarGap);
+        s.maxScroll = Math.max(s.maxScroll, m.sidebarY);
+        return state;
+    }
 
     // The outer DM list is often a reverse flex column. The actual scrolling
     // element is inside it. Never walk up into the page or the contact list.
@@ -301,7 +342,12 @@
         // Inspect controls by presence and state only. Never read the draft.
         const controls = inspectComposer();
         const history = historyState();
+        const stats = window[statsKey] || {};
+        const metric = key => Number.isFinite(stats[key]) ? stats[key] : 0;
         return {
+            polls:metric('samples'), emptyPolls:metric('empty'), emptyAfter:metric('after'),
+            minHeight:metric('minHeight'), maxOffset:metric('maxOffset'), minHit:metric('minHit'),
+            maxGap:metric('maxGap'), maxScroll:metric('maxScroll'),
             ...located.stats, fallback:located.fallback,
             dmItems:history.count ?? 0, dmGap:history.gap ?? 0, dmList:!!history.list,
             dmTexts:history.list ? all(history.list, '[data-e2e="dm-new-message-text"]').length : 0,
@@ -317,7 +363,7 @@
             candidates:candidates.length, headers:roots.length,
             blocked:candidates.filter(el => el.closest(blocked)).length,
             inside:!!root?.closest(chatbox), selected:status.hasHeader,
-            unique:!!status.unique, group:!!status.group, ambiguous:!!status.ambiguous,
+            unique:!!status.unique, group:!!status.group, groupVerified:!!status.groupVerified, ambiguous:!!status.ambiguous,
             width:Math.round(viewport?.width || innerWidth),
             layout:innerWidth, scroll:Math.round(viewport?.pageLeft ?? scrollX),
             paneWidth:Math.round(pane?.width || 0),

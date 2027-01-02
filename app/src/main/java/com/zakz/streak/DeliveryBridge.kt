@@ -26,11 +26,14 @@ internal class DeliveryBridge private constructor(
         }
     }
 
+    private var firstSearch = true
+
     private suspend fun run(action: String, row: Destination, text: String, first: Boolean = false): String {
         currentCoroutineContext().ensureActive()
         if (!ready()) throw PageUnavailable("WebView berubah. Buka kembali halaman Pesan.")
         val input = JSONObject().put("action", action).put("key", row.key).put("label", row.label)
-            .put("text", text).put("first", first)
+            .put("text", text).put("first", first).put("resetStats", first && firstSearch)
+        if (first) firstSearch = false
         val raw = withTimeoutOrNull(4500) {
             suspendCancellableCoroutine<String> { c ->
                 web.evaluateJavascript("$script\n($input)") { if (c.isActive) c.resume(it ?: "null") }
@@ -56,7 +59,7 @@ internal class DeliveryBridge private constructor(
             "rowDisabled" -> "Chat ini tidak dapat dibuka."
             else -> "Halaman atau isi editor berubah. Periksa chat."
         }
-        throw RejectedAction(note, failed = code == "failed",
+        throw RejectedAction(note, failed = code == "failed", beforeClick = action == "commit" && code != null,
             transient = code in setOf("editor", "noButton", "multipleButtons", "disabled"))
     }
 
@@ -99,7 +102,9 @@ internal class DeliveryBridge private constructor(
         }
         if (check == "loading") throw RejectedAction("Daftar chat belum stabil. Gunakan Pulihkan tampilan dan periksa chat.")
         if (check == "history") throw RejectedAction("Riwayat chat belum stabil. Periksa pesan terbaru sebelum melanjutkan.")
-        if (hits < required) throw RejectedAction("Identitas chat tidak dapat dipastikan.")
+        if (hits < required) throw RejectedAction(if (row.group)
+            "Grup belum terverifikasi. Periksa nama grup dan keterangan anggota."
+            else "Identitas chat tidak dapat dipastikan.")
         // Wait for React to mount the editor and replace the idle icon. Never
         // repeat a successful paste or retry submission on a missing receipt.
         suspend fun waitFor(action: String, expected: String) {
@@ -120,13 +125,17 @@ internal class DeliveryBridge private constructor(
     }
 
     suspend fun submit(row: Destination, text: String): String {
-        if (run("commit", row, text) != "clicked") throw RejectedAction("Tujuan berubah sebelum kirim.")
+        if (run("commit", row, text) != "clicked")
+            throw RejectedAction("Tujuan berubah sebelum kirim.", beforeClick = true)
         repaint()
         var proof = ""
         // Once submitted, finish reading the result even if the user requests a pause.
         repeat(16) {
             delay(500)
             proof = run("receipt", row, text)
+            // A contact may move to the top after React commits the new row.
+            // Ask for another draw after that change, without clicking again.
+            if (it == 0 || it == 3) repaint()
             when (proof) {
                 "sent" -> return "Tanda kirim terdeteksi"
                 "outgoing" -> return OUTGOING_NOTE
@@ -148,4 +157,5 @@ internal class RejectedAction(
     val reason: String,
     val failed: Boolean = false,
     val transient: Boolean = false,
+    val beforeClick: Boolean = false,
 ) : Exception(reason)

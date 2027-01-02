@@ -1,9 +1,15 @@
 package com.zakz.streak
 
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.graphics.Bitmap
+import android.graphics.Rect
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
+import android.view.PixelCopy
 import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.webkit.WebView
@@ -58,6 +64,61 @@ class MessageViewportDeviceTest {
     }
 
     @Test fun desktopFitsAndAcceptsTouchesThenReturnsToPhoneSizeForLogin() = fixture { checkLayout(it) }
+
+    // Sample only the synthetic fixture. DOM boxes alone cannot detect a
+    // missing Android draw. Keep the samples in memory and recycle immediately.
+    private suspend fun assertPainted(viewport: MessageViewport) {
+        val pos = IntArray(2)
+        viewport.getLocationInWindow(pos)
+        val left = pos[0] + viewport.web.translationX.toInt()
+        val top = pos[1] + viewport.web.translationY.toInt()
+        val side = minOf(viewport.width, viewport.height)
+        val bitmap = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+        try {
+            val result = CompletableDeferred<Int>()
+            PixelCopy.request((viewport.context as Activity).window, Rect(left, top, left + side, top + side),
+                bitmap, { result.complete(it) }, Handler(Looper.getMainLooper()))
+            assertEquals(PixelCopy.SUCCESS, result.await())
+            // Bright green sidebar rows and a blue footer survive reordering.
+            val rows = (12..123).count { android.graphics.Color.green(bitmap.getPixel(32, it)) > 160 }
+            val footer = (115..127).any { android.graphics.Color.blue(bitmap.getPixel(101, it)) > 180 }
+            assertTrue("Painted sidebar samples: $rows, footer: $footer", rows > 50 && footer)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    @Test fun paintsSidebarAndFooterWhenContactMovesAfterClick() = fixture { viewport ->
+        val web = viewport.web
+        viewport.applyLayout()
+        viewport.toggleLock()
+        delay(450)
+        web.js("""
+            const contacts=document.querySelector('aside');
+            contacts.querySelectorAll('div').forEach(n=>n.style.background='#00e050');
+            const bar=document.querySelector('footer');
+            bar.style.background='#1040ff';
+            bar.querySelector('textarea').value='';
+            bar.querySelector('button').onclick=()=>{
+                const field=bar.querySelector('textarea');
+                document.querySelector('article').innerHTML='<span data-e2e="message-item" data-is-self="true">'+field.value+'</span>';
+                field.value='';
+                setTimeout(()=>contacts.insertBefore(contacts.lastElementChild,contacts.children[1]),300);
+            };
+        """.trimIndent())
+        val bridge = DeliveryBridge.attach(web) { true }
+        bridge.prepare(Destination("akun_uji", "Profil uji"), "uji") {}
+        assertPainted(viewport)
+        val proof = coroutineScope {
+            val sent = async { bridge.submit(Destination("akun_uji", "Profil uji"), "uji") }
+            delay(700)
+            assertPainted(viewport)
+            sent.await()
+        }
+        assertEquals(OUTGOING_NOTE, proof)
+        assertPainted(viewport)
+        assertEquals("true", web.js("scrollY===0 && document.querySelector('aside').scrollTop===0"))
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun fixture(test: suspend (MessageViewport) -> Unit) {
@@ -174,8 +235,11 @@ class MessageViewportDeviceTest {
         delay(400)
         val metrics = page.read("diagnose")
         val width = metrics.getInt("layout")
-        assertEquals(1280, width)
+        assertEquals(metrics.toString(), 1280, width)
+        assertEquals(1280, web.measuredWidth)
+        assertEquals(1280, web.measuredHeight)
         assertEquals(1280, metrics.getInt("layoutHeight"))
+        assertEquals(1280, metrics.getInt("visibleHeight"))
         assertTrue(metrics.getBoolean("outerLocked"))
         assertTrue(metrics.getBoolean("sidebarScroll"))
         assertTrue(metrics.getBoolean("editable"))

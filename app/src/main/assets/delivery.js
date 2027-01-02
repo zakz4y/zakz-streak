@@ -27,14 +27,7 @@
     const group = key.startsWith('group:');
     const current = () => {
         const h = scan('deliveryHeader');
-        if (group) {
-            if (!h.groupName || ('group:' + h.groupName.toLowerCase()) !== key) return false;
-            // A person whose username is still loading isn't a confirmed group.
-            return all('[data-e2e*="group-name"],[data-e2e*="group_name"],[class*="GroupName"],header,[data-e2e="chat-header"],[data-e2e="dm-new-chat_top"]')
-                .some(el => shown(el) && el.closest(panels) && norm(el.innerText).includes(h.groupName) &&
-                    (el.matches('[data-e2e*="group-name"],[data-e2e*="group_name"],[class*="GroupName"]') ||
-                    /\d+\s*(members?|anggota|participants?|orang)\b/i.test(el.innerText)));
-        }
+        if (group) return h.groupVerified && ('group:' + h.groupName.toLowerCase()) === key;
         return h.username === key;
     };
     // If the virtual list has a spacer on screen but no usable rows, give its
@@ -68,7 +61,10 @@
         return false;
     }
     if (action === 'locate') {
-        if (request.first) window.__zakzNavigation = {};
+        if (request.first) {
+            window.__zakzNavigation = {};
+            if (request.resetStats) delete window.__zakzViewStats;
+        }
         const state = window.__zakzNavigation;
         if (!state) return result('changed');
         const {entries:rows, box, top, bottom, blank, stamp} = sidebar(state);
@@ -92,7 +88,7 @@
                 if (!group && username === key) strong.push(row);
                 continue;
             }
-            const title = norm(row.querySelector('[data-e2e="chat-list-item-nickname"],[data-e2e="chat-list-item-name"],[class*="Nickname"],[class*="NickName"]')?.innerText ||
+            const title = norm(row.querySelector('[data-e2e="dm-new-conversation-nickname"],[data-e2e="chat-list-item-nickname"],[data-e2e="chat-list-item-name"],[class*="Nickname"],[class*="NickName"]')?.innerText ||
                 row.innerText.split('\n')[0]).replace(/\s+/g,' ');
             if (title && (title === label || (!group && title.toLowerCase() === '@' + key))) hints.push(row);
         }
@@ -116,6 +112,8 @@
         if (box.scrollTop + box.clientHeight >= box.scrollHeight - 2) return result('end');
         return move(step);
     }
+    // After the click keep checking the receipt even if the list is repainting.
+    if (action === 'receipt') scan('deliveryReceipt');
     if (!current()) return result('target');
     if (action === 'check') {
         const state = window.__zakzNavigation;

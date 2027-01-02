@@ -60,6 +60,87 @@ function simulate(mode) {
     }
     const first = diagnostic();
     check(first.dmItems === 40 && first.dmTexts === 40 && first.dmGap > 500, 'fixture');
+    if (mode === 'four-people-two-groups') {
+        const targets = ['one','two','three','four','group:team a','group:team b']
+            .map(key => ({key, label:key.replace('group:', '')}));
+        sidebar.scrollTop = 0;
+        let active;
+        const seen = [];
+        targets.forEach(({key, label}, i) => {
+            const row = sidebar.children[i];
+            row.textContent = label;
+            row.onclick = () => {
+                active = row;
+                const identity = document.querySelector('main').firstElementChild;
+                const group = key.startsWith('group:');
+                identity.outerHTML = group
+                    ? '<div style="height:80px" role="link"><img width="20" height="20"><div>' +
+                        label + '</div><small>9 members</small></div>'
+                    : '<header><div>' + label + '</div><span>@' + key + '</span></header>';
+                timeline.replaceChildren();
+                append('row', 'earlier');
+                append('row-reverse', 'p');
+            };
+        });
+        submitBtn.onclick = () => {
+            seen.push(active.textContent);
+            append('row-reverse', draft.value);
+            draft.value = '';
+            sidebar.prepend(active);
+            sidebar.style.opacity = 0;
+        };
+        for (const [i,target] of targets.entries()) {
+            check(call('locate', {...target,first:true,resetStats:i === 0}) === 'opened', 'navigation ' + i);
+            const samples = Array.from({length:12}, () => call('check', target));
+            check(samples.slice(-5).every(x => x === 'ready'), 'stable identity ' + i);
+            check(call('stage', target) === 'staged' && call('verify', target) === 'ready', 'draft ' + i);
+            check(call('commit', target) === 'clicked', 'click ' + i);
+            check(call('receipt', target) === 'observing', 'reordering ' + i);
+            sidebar.style.opacity = 1;
+            const rest = Array.from({length:3}, () => call('receipt', target));
+            check(rest.join(',') === 'observing,observing,outgoing', 'confirmation ' + i);
+        }
+        check(seen.join(',') === targets.map(t => t.label).join(','), 'exactly once per recipient');
+        const stats = diagnostic();
+        check(stats.emptyAfter === 6 && !stats.sidebarBlank && stats.minHit === 0, 'post-click diagnostics');
+        check(!JSON.stringify(stats).includes('team b'), 'no identity in diagnostics');
+        return;
+    }
+    if (mode.startsWith('group-')) {
+        const title = 'Tim uji';
+        sidebar.firstChild.textContent = title;
+        sidebar.scrollTop = 0;
+        const header = document.createElement('div');
+        header.style.height = '80px';
+        if (mode === 'group-banner') header.setAttribute('role','banner');
+        if (mode === 'group-hyphen') header.dataset.e2e = 'dm-new-chat-top';
+        if (mode === 'group-underscore') header.dataset.e2e = 'dm-new-chat_top';
+        if (mode === 'group-conversation') header.dataset.e2e = 'conversation-header';
+        const subtitle = mode === 'group-person' ? '@person' : mode === 'group-unverified' ? '' : '9 members';
+        header.innerHTML = '<span data-e2e="chat-avatar"></span><div>' + title + '</div><small>' + subtitle + '</small>';
+        document.querySelector('header').replaceWith(header);
+        const request = {key:'group:tim uji', label:title};
+        if (mode === 'group-duplicate') {
+            sidebar.children[1].textContent = title;
+            check(call('locate', {...request, first:true}) === 'ambiguous', 'duplicate group');
+            return;
+        }
+        const valid = !['group-unverified','group-person'].includes(mode);
+        check(diagnostic().groupVerified === valid, 'scanned group proof');
+        call('locate', {...request, first:true});
+        const checks = Array.from({length:18}, () => call('check', request));
+        check(valid ? checks.slice(-5).every(x => x === 'ready') : checks.every(x => x === 'target'), 'group check');
+        check(!draft.value, 'empty draft');
+        return;
+    }
+    if (mode === 'covered' || mode === 'transparent') {
+        if (mode === 'transparent') sidebar.style.opacity = 0;
+        else document.body.insertAdjacentHTML('beforeend','<div style="position:fixed;inset:0 auto 0 0;width:392px;background:black"></div>');
+        check(call('locate', {first:true, resetStats:true}) === 'loading', 'masked list');
+        const m = diagnostic();
+        check(m.sidebarBlank && m.sidebarVisible > 0 && !m.sidebarHit && m.emptyPolls === 1, 'masked diagnostics');
+        return;
+    }
     if (mode === 'half-sidebar') {
         sidebar.style.overflowAnchor = 'none';
         sidebar.firstChild.style.marginTop = '980px';
@@ -154,13 +235,49 @@ async function testViewport(page) {
     console.log('PASS viewport, independent scrolling, unlock and manual recovery');
 }
 
+async function checkDensity(browser, density) {
+    const side = Math.round(1280 / density);
+    const context = await browser.newContext({
+        isMobile:true, hasTouch:true, deviceScaleFactor:density, viewport:{width:side, height:side},
+        offline:true, serviceWorkers:'block'
+    });
+    try {
+        await context.route('**/*', route => route.abort());
+        const page = await context.newPage();
+        await page.setContent('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">' +
+            '<main data-e2e="dm-new-chatbox" style="height:100vh"></main>');
+        const sizes = await page.evaluate(async source => {
+            const location = new URL('https://www.tiktok.com/messages');
+            const apply = eval(source);
+            const measure = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() =>
+                resolve([innerWidth, innerHeight, Math.round(visualViewport.width), Math.round(visualViewport.height)]))));
+            const before = await measure();
+            apply(true, true, false, 1280);
+            const locked = await measure();
+            apply(false, false, false, 1280);
+            const unlocked = await measure();
+            location.pathname = '/login';
+            apply(false, false, false, 0);
+            return {before, locked, unlocked, login:await measure()};
+        }, scripts[4]);
+        assert.deepEqual(sizes.locked, [1280,1280,1280,1280]);
+        assert.deepEqual(sizes.unlocked, sizes.locked);
+        assert.deepEqual(sizes.login, sizes.before);
+        console.log('PASS desktop and login at density', density);
+    } finally {
+        await context.close();
+    }
+}
+
 async function main() {
     const browser = await chromium.launch({headless:true, args:['--disable-background-networking']});
     try {
         const ctx = await browser.newContext({offline:true, serviceWorkers:'block', viewport:{width:1280, height:1280}});
         await ctx.route('**/*', route => route.abort());
         const modes = ['outgoing','incoming','old','remount','duplicate','different','missing-avatar',
-            'pending','late-failure','explicit','changed','new-tail','busy','video','half-sidebar','viewport'];
+            'pending','late-failure','explicit','changed','new-tail','busy','video','half-sidebar','viewport',
+            'covered','transparent','group-hyphen','group-underscore','group-conversation','group-banner',
+            'group-unmarked','group-unverified','group-person','group-duplicate','four-people-two-groups'];
         for (const mode of modes) {
             const page = await ctx.newPage();
             await page.setContent(fixture);
@@ -172,6 +289,7 @@ async function main() {
             }
             await page.close();
         }
+        for (const density of [2, 2.875, 3, 3.25, 4]) await checkDensity(browser, density);
     } finally {
         await browser.close();
     }

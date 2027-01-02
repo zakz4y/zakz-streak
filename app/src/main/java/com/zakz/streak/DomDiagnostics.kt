@@ -10,7 +10,7 @@ internal data class DomReport(
     val metrics: List<Pair<String, String>>,
 ) {
     fun asText() = buildString {
-        appendLine("Zakz Streak 0.6.4 · Diagnostik DOM")
+        appendLine("Zakz Streak 0.7.0 · Diagnostik DOM")
         appendLine(summary)
         metrics.forEach { (label, value) -> appendLine("$label · $value") }
     }.trimEnd()
@@ -64,8 +64,8 @@ private fun domReport(
     val candidates = count("candidates")
     val sidebar = when {
         count("sidebarRows") == 0 -> "Belum dimuat"
-        data.optBoolean("sidebarBlank") -> "Posisi baris tidak sesuai"
         count("sidebarHit") == 0 -> "Baris tertutup"
+        data.optBoolean("sidebarBlank") -> "Posisi baris tidak sesuai"
         data.optBoolean("sidebarScroll") -> "Bisa digulir"
         else -> "Baris terlihat"
     }
@@ -81,7 +81,9 @@ private fun domReport(
             !data.optBoolean("sendEnabled") -> "Tombol kirim bisa tersembunyi saat editor kosong. Periksa lagi setelah mengetik draf tanpa mengirimnya."
             else -> "Editor dan tombol kirim terdeteksi. Pemeriksaan ini tidak mengirim pesan."
         }
-        chosen && group -> "Grup terdeteksi" to "Nama terlihat tanpa @username. Periksa nama grup di hasil pemindaian sebelum menyimpan."
+        chosen && group -> "Grup terdeteksi" to if (data.optBoolean("groupVerified"))
+            "Penanda grup atau jumlah anggota ditemukan. Periksa nama grup sebelum melanjutkan."
+            else "Nama terlihat, tetapi bukti grup belum cukup untuk pengiriman."
         chosen -> "Identitas belum terbaca" to "Tunggu sampai @username atau nama grup tampil, lalu periksa lagi."
         hits > 0 -> "Header sempat muncul" to "Tunggu halaman selesai dimuat, lalu ulangi pemeriksaan."
         candidates > 0 -> "Header tersembunyi" to "Geser halaman sampai panel kanan terlihat, lalu periksa lagi."
@@ -112,6 +114,11 @@ private fun domReport(
         "Baris tidak tertutup" to count("sidebarHit").toString(),
         "Gulir / tinggi daftar" to "${count("sidebarY")} / ${count("sidebarHeight")} px",
         "Ruang kosong atas" to "${count("sidebarGap")} px",
+        "Sampel antrean" to count("polls").toString(),
+        "Daftar bermasalah / setelah klik" to "${count("emptyPolls")} / ${count("emptyAfter")}",
+        "Baris dapat disentuh paling sedikit" to if (count("polls") > 0) count("minHit").toString() else "—",
+        "Gulir / ruang kosong terbesar" to if (count("polls") > 0) "${count("maxScroll")} / ${count("maxGap")} px" else "—",
+        "Tinggi minimum / offset terbesar" to if (count("polls") > 0) "${count("minHeight")} / ${count("maxOffset")} px" else "—",
         "Kolom pesan" to control("fields", "editable"),
         "Tombol kirim" to control("sendButtons", "sendEnabled"),
         "Kandidat / ikon" to "${count("sendButtons")} / ${count("icons")}",

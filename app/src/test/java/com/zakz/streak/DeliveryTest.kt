@@ -73,12 +73,13 @@ class DeliveryTest {
     }
 
     @Test fun interruptedPageBeforeSubmissionBlocksNextContact() {
-        val paused = plan.update(plan.next!!.key, Outcome.NEEDS_RETRY, "Halaman berubah")
+        val paused = plan.update(plan.next!!.key, Outcome.NOT_SENT, "Halaman berubah")
         assertNull(paused.next)
         assertEquals(1, paused.targets.count { it.blocked })
         assertEquals(12, paused.targets.count { it.outcome == Outcome.PENDING })
-        val restored = paused.update("u0", Outcome.SENT, "Konfirmasi manual")
-        assertEquals("u1", restored.next!!.key)
-        assertEquals(1, restored.sent)
+        assertThrows(IllegalArgumentException::class.java) { paused.update("u0", Outcome.SENT, "Konfirmasi manual") }
+        val restored = paused.update("u0", Outcome.PENDING, "Periksa ulang")
+        assertEquals("u0", restored.next!!.key)
+        assertEquals(0, restored.sent)
     }
 }
