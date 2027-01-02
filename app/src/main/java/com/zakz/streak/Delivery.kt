@@ -91,7 +91,10 @@ internal data class Delivery(
 
 internal val RecipientSelection.queueReady get() = selected.isNotEmpty() && needsCheck.isEmpty()
 
-internal class DeliveryStore(context: Context, file: String = "delivery") {
+internal class DeliveryStore(
+    context: Context, file: String = "delivery", private val recorder: RunRecorder? = null,
+) {
+    private val app = context.applicationContext
     val prefs = context.applicationContext.getSharedPreferences(file, Context.MODE_PRIVATE)
 
     fun load(): Delivery? {
@@ -133,7 +136,7 @@ internal class DeliveryStore(context: Context, file: String = "delivery") {
         plan.forDay(now.toLocalDate(), ledger(plan, now))
 
     suspend fun replace(expected: Delivery?, value: Delivery?) = withContext(Dispatchers.IO) {
-        synchronized(lock) {
+        val sessionId = synchronized(lock) {
             check(load() == expected)
             val raw = value?.let { plan ->
                 val array = JSONArray()
@@ -154,8 +157,20 @@ internal class DeliveryStore(context: Context, file: String = "delivery") {
                     days[row.key] = now.toLocalDate().toEpochDay()
             }
             val recent = days.filterValues { it >= now.toLocalDate().minusDays(7).toEpochDay() }
-            check(prefs.edit().putString("session", raw).putString("sentDays", JSONObject(recent).toString()).commit())
+            val id = if (expected == null || value == null) null else recorder?.id ?: prefs.getString("reportId", null)
+            check(prefs.edit().putString("session", raw).putString("sentDays", JSONObject(recent).toString())
+                .putString("reportId", id).commit())
+            id
         }
+        if (value != null && sessionId != null) {
+            if (recorder != null) recorder.progress(value)
+            else {
+                val previous = expected?.blocked
+                if (previous != null && value.targets.any { it.key == previous.key && it.outcome == Outcome.SENT })
+                    recordSafely { ReportDb.dao(app).confirm(sessionId, previous.key, System.currentTimeMillis()) }
+            }
+        }
+        Unit
     }
 
     private companion object { val lock = Any() }

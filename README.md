@@ -1,6 +1,26 @@
-# Zakz Streak · 0.8.0
+# Zakz Streak · 0.9.0
 
-[Unduh APK Android 0.8.0](https://github.com/zakz4y/zakz-streak/releases/download/v0.8.0/Zakz-Streak-0.8.0-debug.apk) · [Catatan rilis dan SHA-256](https://github.com/zakz4y/zakz-streak/releases/tag/v0.8.0)
+[Unduh APK Android 0.9.0](https://github.com/zakz4y/zakz-streak/releases/download/v0.9.0/Zakz-Streak-0.9.0-debug.apk) · [Catatan rilis dan SHA-256](https://github.com/zakz4y/zakz-streak/releases/tag/v0.9.0)
+
+## Batch 7 · Riwayat dan laporan pengiriman
+
+Pasang **Zakz-Streak-0.9.0-debug.apk** di atas 0.8.0. Buka **Riwayat** di beranda atau di bagian atas **Antrean pesan**. Membuka riwayat dari antrean mempertahankan halaman Pesan di belakang panel. Laporan mulai dicatat untuk sesi yang dijalankan sejak 0.9.0. Log antrean lama tetap dapat dilihat melalui **Log status** selama antrean tersebut masih tersimpan.
+
+- Pilih **Hari ini**, **7 hari**, **30 hari**, atau **Semua**. Ringkasan awal mencakup tujuh hari kalender termasuk hari ini, berdasarkan tanggal sesi dimulai menurut zona waktu HP.
+- Buka satu sesi **Manual** atau **Terjadwal** untuk memeriksa penerima, waktu, dan alasan antrean berhenti. Cari @username, nama grup, atau status di kolom pencarian.
+- **Terkirim** mencakup tanda kirim, pesan keluar yang terlihat di halaman, atau hasil yang kamu konfirmasi manual. Ini tidak menjamin pesan sudah diterima atau dibaca. **Dilewati** memisahkan kontak yang sudah terkirim sebelumnya agar tidak dihitung dua kali. **Tertunda** mencakup kontak yang masih menunggu dan yang berhenti sebelum klik kirim.
+- Jika hasil **Perlu diperiksa**, cocokkan dulu dengan chat asli. Pilihan **Sudah terkirim** di antrean memperbarui penerima pada laporan terkait. Status akhir sesi tetap menunjukkan kondisi saat sesi berakhir. Percobaan ulang setelah sesi berakhir punya laporan sendiri.
+- Hingga 100 sesi terakhir disimpan dalam basis data privat di perangkat. Laporan mencakup identitas penerima, waktu, jenis sesi, status dan alasan. Isi pesan serta foto tidak disalin. Ikon tempat sampah meminta konfirmasi sebelum menghapus laporan satu sesi atau periode terpilih. Sesi berjalan, antrean, jadwal, dan catatan pencegahan kirim ganda tetap tersimpan.
+
+| Ringkasan periode | Rincian penerima |
+| --- | --- |
+| ![Riwayat dengan data tiruan](docs/riwayat-0.9.0.png) | ![Detail sesi tiruan](docs/detail-sesi-0.9.0.png) |
+
+### Pengujian 0.9.0
+
+Lulus 44 tes unit, 33 skenario Chromium offline, 56 tes Android dan Android Lint. Pengujian pada emulator Android 15 mencakup pemasangan di atas 0.8.0, hasil antrean manual dan terjadwal saat layar mati, konfirmasi manual, batas 100 laporan, serta penghapusan laporan tanpa kehilangan catatan kirim harian. Gambar di atas menggunakan akun dan grup tiruan. Pengujian tidak mengirim pesan ke akun TikTok sungguhan.
+
+Untuk mengulang tes khusus riwayat, tambahkan argumen instrumentasi `-e historyFixture true` bersama `-e queueFixture true -e dailyFixture true` pada emulator uji kosong yang memiliki izin alarm dan notifikasi.
 
 ## Batch 6 · Jadwal harian
 
@@ -106,7 +126,7 @@ Sejak 0.6.0, aplikasi mengganti forward dengan pengiriman per chat di WebView de
 3. Pilih ukuran batch 5–8 chat (awal 5) dan tambahan jeda 0, 15, 30 atau 60 detik. Jeda acak antarkontak 3–8 detik tetap berlaku di batas batch. Contohnya, dengan tambahan 15 detik, setelah kontak kelima aplikasi menunggu 18–23 detik sebelum memproses kontak keenam. Tidak ada jeda setelah penerima terakhir.
 4. Ketuk **Simpan antrean**, lalu periksa setiap penerima dan teksnya. Buka **Pesan TikTok**, pastikan akun TikTok yang masuk benar, tunggu sidebar dimuat, lalu ketuk **Lanjut → Mulai antrean → Mulai kirim**. Izinkan notifikasi. Konfirmasi ini mengizinkan pengiriman sungguhan ke seluruh daftar yang masih menunggu. Membuka chat bisa menandainya sudah dibaca.
 5. Tekan Home jika ingin berpindah aplikasi. Gunakan **Jeda/Lanjut** atau **Stop** melalui notifikasi atau panel **Kontrol**. Menjeda tidak menarik kembali pesan yang telanjur dikirim. Hindari menavigasi halaman atau mengganti akun saat antrean berjalan.
-6. Jika antrean terhenti, buka **Log status**. Selesaikan verifikasi atau tunggu pembatasan berakhir. Periksa chat terakhir. Pilih **Sudah terkirim** bila sudah terkirim atau **Coba lagi** jika pesan belum terkirim. Konfirmasi lalu pilih **Mulai antrean** kembali. Membuat antrean baru menghapus laporan lama dan bisa mengirim ulang ke orang yang sama.
+6. Jika antrean terhenti, buka **Log status**. Selesaikan verifikasi atau tunggu pembatasan berakhir. Periksa chat terakhir. Pilih **Sudah terkirim** bila sudah terkirim atau **Coba lagi** jika pesan belum terkirim. Konfirmasi lalu pilih **Mulai antrean** kembali. Membuat antrean baru mengganti log antrean aktif. Riwayat sesi tetap tersimpan. Antrean manual baru bisa mengirim ulang ke orang yang sama.
 
 ### Tampilan dengan data contoh
 

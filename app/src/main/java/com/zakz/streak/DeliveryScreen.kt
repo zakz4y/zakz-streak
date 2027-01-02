@@ -71,6 +71,7 @@ internal fun DeliveryScreen(
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var prompt by remember { mutableStateOf<Prompt?>(null) }
+    var history by rememberSaveable { mutableStateOf(false) }
     var showLog by remember { mutableStateOf(false) }
     var help by rememberSaveable { mutableStateOf(false) }
     val plan = saved
@@ -109,12 +110,17 @@ internal fun DeliveryScreen(
         }
     }
 
+    if (history) {
+        HistoryScreen { history = false }
+        return
+    }
     BackHandler { if (!busy) close() }
     Surface(modifier = Modifier.fillMaxSize(), color = colors.background) {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Antrean pesan", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold)
+                TextButton(onClick = { history = true }, enabled = !busy) { Text("Riwayat") }
                 IconButton(onClick = close, enabled = !busy) { Icon(Icons.Filled.Close, "Tutup panel") }
             }
             LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -278,7 +284,7 @@ internal fun DeliveryScreen(
             Prompt.STOP -> "Hentikan antrean?"
         }) },
         text = { Text(when (ask) {
-            Prompt.NEW -> "Riwayat lama akan dihapus. Membuat antrean baru dapat mengirim ulang ke penerima yang sama."
+            Prompt.NEW -> "Log antrean ini akan dihapus. Laporan sesi di Riwayat tetap tersimpan. Antrean manual baru bisa mengirim ulang ke penerima yang sama."
             Prompt.START -> "Mulai dari ${plan.next?.identity}. Pesan sungguhan akan dikirim satu per satu, termasuk saat aplikasi di latar belakang. Pastikan akun benar dan penerima setuju. Navigasi bisa menandai chat sebagai dibaca."
             Prompt.RETRY -> if (blocked?.outcome == Outcome.NOT_SENT)
                 "Pesan belum dikirim. Penerima ini akan diperiksa ulang saat kamu memulai antrean. Penerima yang sudah selesai tetap dilewati."

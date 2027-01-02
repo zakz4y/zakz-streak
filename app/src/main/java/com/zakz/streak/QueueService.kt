@@ -28,6 +28,8 @@ class QueueService : Service() {
         private var scheduled: DailySlot? = null
         private var expected: Delivery? = null
         private var session = 0L
+        internal var activeReportId by mutableStateOf<String?>(null)
+            private set
         internal var active by mutableStateOf(false)
             private set
         internal var paused by mutableStateOf(false)
@@ -81,6 +83,7 @@ class QueueService : Service() {
         private fun clear(ctx: Context, note: String, success: Boolean = false) {
             val slot = scheduled
             scheduled = null
+            activeReportId = null
             active = false
             paused = false
             expected = null
@@ -117,11 +120,15 @@ class QueueService : Service() {
         }
         task = scope.launch {
             var success = false
+            var stopped = false
+            val saved = requireNotNull(expected)
+            val slot = scheduled
+            val recorder = RunRecorder(applicationContext, RunReport.start(saved, slot != null))
+            activeReportId = recorder.id
             val final = try {
+                recorder.begin()
                 val web = requireNotNull(target.get())
-                val saved = requireNotNull(expected)
-                val slot = scheduled
-                val store = DeliveryStore(this@QueueService)
+                val store = DeliveryStore(this@QueueService, recorder = recorder)
                 val dao = FriendsDb.dao(this@QueueService)
                 suspend fun selected(plan: Delivery) = plan.matches(RecipientSelection(dao.observe().first()))
                 if (slot != null) {
@@ -160,12 +167,19 @@ class QueueService : Service() {
             } catch (e: PageInterrupted) {
                 "Dijeda · ${e.message}"
             } catch (_: CancellationException) {
+                stopped = true
                 "Dihentikan · periksa status terakhir"
             } catch (e: PageUnavailable) {
                 e.note
             } catch (_: Exception) {
                 "Dijeda · buka kembali antrean dan periksa hasil."
             }
+            val state = when {
+                success -> RunState.FINISHED
+                stopped -> RunState.STOPPED
+                else -> RunState.PAUSED
+            }
+            withContext(NonCancellable) { recorder.finish(state, final) }
             finish(final, success)
         }
         return START_NOT_STICKY

@@ -663,6 +663,10 @@ class DeliveryDeviceTest {
                 while (DailySchedule.state.slot?.at == at) delay(250)
                 assertFalse(power.isInteractive)
                 assertTrue(DailySchedule.state.note, store.load()!!.complete)
+                val archived = ReportDb.dao(ctx).observe().first().first()
+                assertTrue(archived.scheduled)
+                assertEquals(RunState.FINISHED, archived.state)
+                assertEquals(Receipt.SENT, archived.contacts.single().status)
                 assertTrue(DailySchedule.state.note, DailySchedule.state.slot!!.at > at)
                 assertFalse(QueueService.active)
                 assertEquals("1", web.js("sends"))
@@ -740,6 +744,11 @@ class DeliveryDeviceTest {
                 while (QueueService.active) delay(25)
                 assertEquals("1", web.js("sends"))
                 assertEquals("arya.uji", live.load()!!.blocked?.key)
+                val archived = ReportDb.dao(ctx).observe().first().first()
+                assertFalse(archived.scheduled)
+                assertEquals(RunState.STOPPED, archived.state)
+                assertEquals(Receipt.CHECK, archived.contacts.first().status)
+                assertEquals(5, archived.contacts.countsByStatus().pending)
             } finally {
                 QueueService.command(QueueService.STOP)
                 withContext(NonCancellable) {

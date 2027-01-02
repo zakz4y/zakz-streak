@@ -67,9 +67,11 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = colors) {
                 var desktop by remember { mutableStateOf(preferences.getBoolean("desktop", true)) }
                 var showFriends by rememberSaveable { mutableStateOf(false) }
+                var history by rememberSaveable { mutableStateOf(false) }
                 var showMessage by rememberSaveable { mutableStateOf(false) }
                 LaunchedEffect(openReport) {
                     if (openReport) {
+                        history = false
                         showMessage = true
                         openReport = false
                     }
@@ -81,7 +83,8 @@ class MainActivity : ComponentActivity() {
                 }
                 Surface(Modifier.fillMaxSize(), color = colors.background) {
                     Box(Modifier.safeDrawingPadding()) {
-                        if (showMessage) DeliveryScreen(
+                        if (history) HistoryScreen { history = false }
+                        else if (showMessage) DeliveryScreen(
                             close = { showMessage = false },
                             manage = { showMessage = false; showFriends = true },
                             openMessages = {
@@ -101,6 +104,7 @@ class MainActivity : ComponentActivity() {
                             onOpen = onOpen,
                             onFriends = { showFriends = true },
                             onMessage = { showMessage = true },
+                            onHistory = { history = true },
                         )
                     }
                 }
@@ -110,7 +114,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun HomeScreen(desktop: Boolean, onDesktopChange: (Boolean) -> Unit, onOpen: (String) -> Unit, onFriends: () -> Unit, onMessage: () -> Unit) {
+private fun HomeScreen(desktop: Boolean, onDesktopChange: (Boolean) -> Unit, onOpen: (String) -> Unit, onFriends: () -> Unit, onMessage: () -> Unit, onHistory: () -> Unit) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -163,8 +167,15 @@ private fun HomeScreen(desktop: Boolean, onDesktopChange: (Boolean) -> Unit, onO
             Text("Masuk ke TikTok", color = colors.onSurface, fontSize = 16.sp)
         }
         Spacer(Modifier.height(12.dp))
-        OutlinedButton(onClick = onMessage, modifier = wide.heightIn(min = 52.dp), shape = rounded) {
-            Text("Antrean pesan", fontWeight = FontWeight.SemiBold)
+        Row(wide, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(onClick = onMessage, modifier = Modifier.weight(1.25f).heightIn(min = 52.dp),
+                contentPadding = PaddingValues(8.dp), shape = rounded) {
+                Text("Antrean pesan", fontWeight = FontWeight.SemiBold)
+            }
+            OutlinedButton(onClick = onHistory, modifier = Modifier.weight(1f).heightIn(min = 52.dp),
+                contentPadding = PaddingValues(8.dp), shape = rounded) {
+                Text("Riwayat", fontWeight = FontWeight.SemiBold)
+            }
         }
         TextButton(onClick = onFriends, modifier = wide.padding(top = 4.dp)) {
             Text("Kelola penerima", fontWeight = FontWeight.SemiBold)
